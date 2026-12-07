@@ -9,7 +9,10 @@ import { useNavActiveId } from '@/store/common/hook'
 import { BorderWidths } from '@/theme'
 import { sizeFormate } from '@/utils'
 import { getDownloadTasks, removeDownloadTask } from '@/core/music/downloader'
-import { handleFileMusicAction } from '@/core/init/deeplink/fileAction'
+import { playList } from '@/core/player/player'
+import playerState from '@/store/player/state'
+import { LIST_IDS } from '@/config/constant'
+import { refreshDownloadList } from '@/core/download/downloadList'
 
 const ProgressBar = memo(({ progress }) => {
   const theme = useTheme()
@@ -158,7 +161,16 @@ export default () => {
 
   const handlePlay = async(item) => {
     if (!item.path) return
-    await handleFileMusicAction({ path: item.path, name: item.name })
+    let index = playerState.downloadList.findIndex(m => m.id == item.path)
+    if (index < 0) {
+      await refreshDownloadList()
+      index = playerState.downloadList.findIndex(m => m.id == item.path)
+    }
+    if (index < 0) {
+      toast(t('download_not_ready'), 'long')
+      return
+    }
+    await playList(LIST_IDS.DOWNLOAD, index)
   }
 
   const handleRemoveRecord = async(item) => {

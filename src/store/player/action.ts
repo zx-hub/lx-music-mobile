@@ -64,6 +64,9 @@ export default {
 
     global.state_event.playProgressChanged({ ...state.progress })
   },
+  setDownloadList(list: LX.Music.MusicInfoLocal[]) {
+    state.downloadList = list
+  },
   addPlayedList(info: LX.Player.PlayMusicInfo) {
     if (state.playedList.some(m => m.musicInfo.id == info.musicInfo.id)) return
     state.playedList.push(info)

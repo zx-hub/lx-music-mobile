@@ -43,6 +43,10 @@ runs:
       shell: bash
       run: npm run test:car-lyrics-native
 
+    - name: Test download queue
+      shell: bash
+      run: npm run test:download-list
+
     - name: Test download options
       shell: bash
       run: npm run test:download

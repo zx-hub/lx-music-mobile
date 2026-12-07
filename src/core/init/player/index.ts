@@ -6,6 +6,7 @@ import initWatchList from './watchList'
 import initPlayProgress from './playProgress'
 import initPreloadNextMusic from './preloadNextMusic'
 import initLyric from './lyric'
+import { initDownloadList } from '@/core/download/downloadList'
 
 export default async(setting: LX.AppSetting) => {
   await initPlayer(setting)
@@ -15,5 +16,6 @@ export default async(setting: LX.AppSetting) => {
   initPlayerEvent()
   initWatchList()
   initPlayProgress()
+  initDownloadList()
   initPreloadNextMusic()
 }

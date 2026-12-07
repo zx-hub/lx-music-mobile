@@ -24,6 +24,11 @@ export interface InitState {
   playedList: LX.Player.PlayMusicInfo[]
   tempPlayList: LX.Player.PlayMusicInfo[]
 
+  /**
+   * 已下载歌曲（下载目录扫描结果），作为 LIST_IDS.DOWNLOAD 的播放队列
+   */
+  downloadList: LX.Music.MusicInfoLocal[]
+
   loadErrorPicUrl: string
 
 
@@ -72,6 +77,7 @@ const state: InitState = {
 
   playedList: [],
   tempPlayList: [],
+  downloadList: [],
 
   progress: {
     nowPlayTime: 0,
