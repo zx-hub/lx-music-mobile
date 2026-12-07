@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { FlatList, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
-import { confirmDialog, createStyle, toast } from '@/utils/tools'
+import { confirmDialog, createStyle, toast, checkStoragePermissions, requestStoragePermission } from '@/utils/tools'
 import { readMusicDownloadDirectory, removeMusicDownloadTarget } from '@/utils/fs'
 import { useTheme } from '@/store/theme/hook'
 import { Icon } from '@/components/common/Icon'
@@ -12,7 +12,7 @@ import { getDownloadTasks, removeDownloadTask } from '@/core/music/downloader'
 import { playList } from '@/core/player/player'
 import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
-import { refreshDownloadList } from '@/core/download/downloadList'
+import { refreshDownloadList, buildDownloadMusicInfo } from '@/core/download/downloadList'
 
 const ProgressBar = memo(({ progress }) => {
   const theme = useTheme()
@@ -77,6 +77,15 @@ const DownloadRow = memo(({ item, onPlay, onRemoveRecord, onRemoveFile }) => {
   )
 })
 
+// 进入下载页时补一次存储权限，避免已下载的文件因为没权限而显示为空
+let storagePermissionRequested = false
+const ensureStoragePermission = async() => {
+  if (storagePermissionRequested) return
+  storagePermissionRequested = true
+  if (await checkStoragePermissions()) return
+  await requestStoragePermission()
+}
+
 export default () => {
   const t = (key, options) => global.i18n.t(key, options)
   const theme = useTheme()
@@ -89,6 +98,7 @@ export default () => {
     if (showLoading) setLoading(true)
     try {
       const taskList = getDownloadTasks()
+      await ensureStoragePermission()
       const fileList = await readMusicDownloadDirectory()
       setTasks(taskList)
       setFiles(fileList.filter(item => item.isFile))
@@ -135,19 +145,26 @@ export default () => {
     const taskPaths = new Set(taskItems.map(item => item.path).filter(Boolean))
     const fileItems = files
       .filter(item => !taskPaths.has(item.path))
-      .map(item => ({
-        key: `file:${item.path}`,
-        taskId: null,
-        name: item.name,
-        path: item.path,
-        status: 'completed',
-        statusText: '已下载',
-        progress: 1,
-        downloaded: item.size,
-        total: item.size,
-        quality: '',
-        size: item.size,
-      }))
+      .map(item => {
+        // 目录里可能混有封面、歌词等非音频文件，解析不出音乐信息的直接跳过
+        const musicInfo = buildDownloadMusicInfo(item.path, item.name)
+        if (!musicInfo) return null
+        return {
+          key: `file:${item.path}`,
+          taskId: null,
+          // 展示解析后的「歌名 - 歌手」，而不是带后缀的原始文件名
+          name: musicInfo.singer ? `${musicInfo.name} - ${musicInfo.singer}` : musicInfo.name,
+          path: item.path,
+          status: 'completed',
+          statusText: '已下载',
+          progress: 1,
+          downloaded: item.size,
+          total: item.size,
+          quality: '',
+          size: item.size,
+        }
+      })
+      .filter(Boolean)
     return [...taskItems, ...fileItems]
   }, [files, tasks])
 

@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { ScrollView, TouchableOpacity, View, useWindowDimensions } from 'react-native'
 import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
 import { Icon } from '@/components/common/Icon'
@@ -52,6 +52,12 @@ const styles = createStyle({
     alignItems: 'center',
     // backgroundColor: 'rgba(0, 0, 0, 0.2)',
   },
+  // 车机等 720 高度横屏时，六个菜单加退出按钮放不下，压缩单项高度
+  menuItemCompact: {
+    height: 46,
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
   iconContent: {
     // width: 24,
     // backgroundColor: 'rgba(0, 0, 0, 0.2)',
@@ -78,23 +84,25 @@ const Header = () => {
 
 type IdType = InitState['navActiveId'] | 'nav_exit' | 'back_home'
 
-const MenuItem = ({ id, icon, onPress }: {
+const MenuItem = ({ id, icon, onPress, compact = false }: {
   id: IdType
   icon: string
+  compact?: boolean
   onPress: (id: IdType) => void
 }) => {
   // const t = useI18n()
   const activeId = useNavActiveId()
   const theme = useTheme()
+  const itemStyles = compact ? [styles.menuItem, styles.menuItemCompact] : styles.menuItem
 
   return activeId == id
-    ? <View style={styles.menuItem}>
+    ? <View style={itemStyles}>
         <View style={styles.iconContent}>
           <Icon name={icon} size={20} color={theme['c-primary-font-active']} />
         </View>
         {/* <Text style={styles.text} size={14} color={theme['c-primary-font']}>{t(id)}</Text> */}
       </View>
-    : <TouchableOpacity style={styles.menuItem} onPress={() => { onPress(id) }}>
+    : <TouchableOpacity style={itemStyles} onPress={() => { onPress(id) }}>
         <View style={styles.iconContent}>
           <Icon name={icon} size={20} color={theme['c-font-label']} />
         </View>
@@ -107,6 +115,8 @@ export default memo(() => {
   // console.log('render drawer nav')
   const showBackBtn = useSettingValue('common.showBackBtn')
   const showExitBtn = useSettingValue('common.showExitBtn')
+  const { height } = useWindowDimensions()
+  const compact = height < 780
 
   const handlePress = (id: IdType) => {
     switch (id) {
@@ -133,14 +143,14 @@ export default memo(() => {
       <Header />
       <ScrollView style={styles.menus}>
         <View style={styles.list}>
-          {NAV_MENUS.map(menu => <MenuItem key={menu.id} id={menu.id} icon={menu.icon} onPress={handlePress} />)}
+          {NAV_MENUS.map(menu => <MenuItem key={menu.id} id={menu.id} icon={menu.icon} compact={compact} onPress={handlePress} />)}
         </View>
       </ScrollView>
       {
-        showBackBtn ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null
+        showBackBtn ? <MenuItem id="back_home" icon="home" compact={compact} onPress={handlePress} /> : null
       }
       {
-        showExitBtn ? <MenuItem id="nav_exit" icon="exit2" onPress={handlePress} /> : null
+        showExitBtn ? <MenuItem id="nav_exit" icon="exit2" compact={compact} onPress={handlePress} /> : null
       }
     </View>
   )

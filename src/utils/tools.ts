@@ -58,7 +58,27 @@ export const TEMP_FILE_PATH = temporaryDirectoryPath + '/tempFile'
 //   // return windowSize
 // }
 
-export const checkStoragePermissions = async() => PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE)
+// Android 13+ 的读权限要从「媒体类型」改成媒体权限组，但实测（Android 14 / targetSdk 29）：
+// 只申请 READ_MEDIA_AUDIO 虽然是 READ_MEDIA_* 组，RNFS 列 /storage/emulated/0/Download 仍返回 null（NPE），
+// 而申请 READ_EXTERNAL_STORAGE 会走 targetSdk<=32 的兼容通道，系统顺带把 READ_MEDIA_AUDIO 一起授予，
+// 目录读取与媒体扫描都正常。
+// 另外 13+ 上 WRITE_EXTERNAL_STORAGE 已不可申请，混在请求列表里会让整体结果永远是拒绝，所以单独分开。
+const isAndroid13 = () => Platform.OS === 'android' && Number(Platform.Version) >= 33
+
+const getStoragePermissionList = () => isAndroid13()
+  ? [PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE]
+  : [
+      PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
+      PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
+    ]
+
+export const checkStoragePermissions = async() => {
+  if (Platform.OS !== 'android') return true
+  for (const permission of getStoragePermissionList()) {
+    if (!await PermissionsAndroid.check(permission)) return false
+  }
+  return true
+}
 
 /**
  * 请求 Android 读写外部存储权限（写入公共 Download 等）。非 Android 直接视为已授权。
@@ -71,10 +91,7 @@ export const requestStoragePermission = async() => {
 
   try {
     const granted = await PermissionsAndroid.requestMultiple(
-      [
-        PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
-        PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
-      ],
+      getStoragePermissionList(),
       // {
       //   title: '存储读写权限申请',
       //   message:
