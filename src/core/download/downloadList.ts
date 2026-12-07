@@ -52,10 +52,13 @@ export const buildDownloadMusicInfo = (path: string, fileName: string, name?: st
   const parsed = parseDownloadFileName(fileName)
   if (!parsed.ext) return null
 
+  const musicName = name?.trim() ?? ''
+  const musicSinger = singer?.trim() ?? ''
+
   return {
     id: path,
-    name: name?.trim() || parsed.name,
-    singer: singer?.trim() ?? parsed.singer,
+    name: musicName.length ? musicName : parsed.name,
+    singer: musicSinger.length ? musicSinger : parsed.singer,
     source: 'local',
     interval: null,
     meta: {
@@ -91,13 +94,14 @@ export const buildDownloadEntries = async(): Promise<DownloadListEntry[]> => {
 
   for (const task of getDownloadTasks()) {
     if (task.status != 'completed' || !task.filePath) continue
-    const fileName = task.fileName || task.filePath.split(/\/|\\/).at(-1) || ''
+    const fallbackFileName = task.filePath.split(/\/|\\/).at(-1) ?? ''
+    const fileName = task.fileName.length ? task.fileName : fallbackFileName
     const musicInfo = buildDownloadMusicInfo(task.filePath, fileName, task.musicInfo.name, task.musicInfo.singer)
     if (!musicInfo) continue
     entries.set(task.filePath, {
       path: task.filePath,
       fileName,
-      size: task.total || entries.get(task.filePath)?.size || 0,
+      size: task.total > 0 ? task.total : (entries.get(task.filePath)?.size ?? 0),
       taskId: task.id,
       musicInfo,
     })
