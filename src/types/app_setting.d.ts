@@ -364,6 +364,10 @@ declare global {
       'download.writeMetadata': boolean
       'download.savePath': string
       'download.quality': LX.Quality
+      /**
+       * 无法从原始来源下载时，是否尝试切换到其他来源
+       */
+      'download.isUseOtherSource': boolean
       'download.isEmbedPic': boolean
       'download.isEmbedLyric': boolean
       'download.isEmbedLyricTranslation': boolean

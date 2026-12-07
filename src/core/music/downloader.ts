@@ -109,7 +109,7 @@ const writeDownloadPic = async(filePath: string, musicInfo: LX.Music.MusicInfoOn
   const picUrl = await getPicUrl({
     musicInfo,
     isRefresh: false,
-    allowToggleSource: true,
+    allowToggleSource: settings['download.isUseOtherSource'],
   })
   if (!picUrl) return
 
@@ -131,7 +131,7 @@ const writeDownloadLyric = async(filePath: string, musicInfo: LX.Music.MusicInfo
   const lyricInfo = await getLyricInfo({
     musicInfo,
     isRefresh: false,
-    allowToggleSource: true,
+    allowToggleSource: settings['download.isUseOtherSource'],
   })
   const rawlrcInfo = lyricInfo.rawlrcInfo ?? lyricInfo
   if (!rawlrcInfo.lyric) return

@@ -51,6 +51,10 @@ runs:
       shell: bash
       run: npm run test:download
 
+    - name: Test download toggle source
+      shell: bash
+      run: npm run test:download-toggle
+
     - name: Test media controls
       shell: bash
       run: npm run test:media-controls

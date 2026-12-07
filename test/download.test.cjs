@@ -97,6 +97,7 @@ function resolverSetup(options = {}) {
       return { quality: options.returnedQuality ?? args.quality, url: options.url ?? 'https://example.test/download' }
     } },
     '@/utils/download': utils,
+    '@/store/setting/state': { setting: { 'download.isUseOtherSource': options.useOtherSource === true } },
   }, {
     global: { lx: { qualityList: { kw: ['128k', '320k', 'flac', 'master'] } }, i18n },
     fetch: async(url, args) => {

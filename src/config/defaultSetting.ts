@@ -75,6 +75,7 @@ const defaultSetting: LX.AppSetting = {
   'download.writeMetadata': true,
   'download.savePath': '',
   'download.quality': '320k',
+  'download.isUseOtherSource': false,
   'download.isEmbedPic': false,
   'download.isEmbedLyric': false,
   'download.isEmbedLyricTranslation': false,

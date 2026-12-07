@@ -8,6 +8,7 @@
     "test:car-lyrics": "node --test test/car-lyrics.test.cjs test/car-lyrics-patch.test.cjs",
     "test:download": "node --test test/download.test.cjs",
     "test:download-list": "node --test test/download-list.test.cjs",
+    "test:download-toggle": "node --test test/download-toggle-source.test.cjs",
     "test:media-controls": "node --test test/media-controls.test.cjs",
     "test:updater": "node --test test/version-state.test.cjs",
     "test:car-lyrics-native": "node --test test/car-lyrics-native.test.cjs",

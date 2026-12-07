@@ -1,5 +1,6 @@
 import { handleGetOnlineMusicUrl } from './utils'
 import { getDownloadContentLength, getDownloadExtension } from '@/utils/download'
+import settingState from '@/store/setting/state'
 
 export interface DownloadSelection {
   quality: LX.Quality
@@ -28,11 +29,19 @@ export const buildMusicDownloadHeaders = (musicInfo: LX.Music.MusicInfoOnline): 
 export const resolveDownloadSelection = async(musicInfo: LX.Music.MusicInfoOnline, quality: LX.Quality, signal?: AbortSignal): Promise<DownloadSelection> => {
   if (signal?.aborted) throw new Error('cancelled')
   if (!global.lx.qualityList[musicInfo.source]?.includes(quality)) throw new Error(global.i18n.t('download_quality_unsupported'))
-  // Downloads must keep the chosen source and quality, independent of playback fallback.
+  // 默认锁死原始来源与音质；开启「自动换源下载」后允许切到其他平台取链（音质仍按下载设置校验）
+  const allowToggleSource = settingState.setting['download.isUseOtherSource']
   let result: Awaited<ReturnType<typeof handleGetOnlineMusicUrl>>
   try {
     result = await handleGetOnlineMusicUrl({
-      musicInfo, quality, isRefresh: true, allowToggleSource: false, onToggleSource: () => {},
+      musicInfo,
+      quality,
+      isRefresh: true,
+      allowToggleSource,
+      onToggleSource(targetMusicInfo) {
+        if (!targetMusicInfo) return
+        console.log('download toggle source:', targetMusicInfo.source, targetMusicInfo.name)
+      },
     })
   } catch (error) {
     if (signal?.aborted) throw new Error('cancelled')
