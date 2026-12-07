@@ -6,6 +6,7 @@ import Header from './Header'
 import Main from './Main'
 import { createStyle } from '@/utils/tools'
 import BottomBar from '../components/BottomBar'
+import { useSettingValue } from '@/store/setting/hook'
 
 const styles = createStyle({
   container: {
@@ -19,6 +20,8 @@ const styles = createStyle({
 })
 
 export default () => {
+  const isShowBottomBar = useSettingValue('common.isShowBottomBarInHorizontal')
+
   return (
     <>
       <StatusBar />
@@ -28,7 +31,7 @@ export default () => {
           <Header />
           <Main />
           <PlayerBar isHome />
-          <BottomBar />
+          { isShowBottomBar ? <BottomBar /> : null }
         </View>
       </View>
     </>

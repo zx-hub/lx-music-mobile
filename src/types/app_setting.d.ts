@@ -67,6 +67,16 @@ declare global {
       'common.showExitBtn': boolean
 
       /**
+       * 竖屏是否显示底部导航栏
+       */
+      'common.isShowBottomBar': boolean
+
+      /**
+       * 横屏是否显示底部导航栏
+       */
+      'common.isShowBottomBarInHorizontal': boolean
+
+      /**
        * 使用系统文件选择器
        */
       'common.useSystemFileSelector': boolean
