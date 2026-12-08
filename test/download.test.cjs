@@ -94,7 +94,11 @@ function resolverSetup(options = {}) {
     './utils': { async handleGetOnlineMusicUrl(args) {
       apiCalls.push(args)
       if (options.apiError) throw new Error(options.apiError)
-      return { quality: options.returnedQuality ?? args.quality, url: options.url ?? 'https://example.test/download' }
+      return {
+        quality: options.returnedQuality ?? args.quality,
+        url: options.url ?? 'https://example.test/download',
+        musicInfo: args.musicInfo,
+      }
     } },
     '@/utils/download': utils,
     '@/store/setting/state': { setting: { 'download.isUseOtherSource': options.useOtherSource === true } },
@@ -165,19 +169,34 @@ function downloaderSetup(options = {}) {
   const settings = {
     'download.fileName': '歌名 - 歌手', 'download.quality': '128k', 'download.savePath': '/downloads',
     'download.writeMetadata': true, 'download.isEmbedPic': false, 'download.isEmbedLyric': false,
+    'download.skipExistFile': true, 'download.isSavePathGroupByListName': false,
     ...options.settings,
   }
   const jobs = new Map()
+  const dirs = []
+  const switched = []
   const api = load('src/core/music/downloader.ts', {
     'react-native': { Platform: { OS: 'android' }, Linking: { async openSettings() {} } },
     './downloadInfo': {
       buildMusicDownloadHeaders: () => ({}),
       async resolveDownloadSelection(info, quality) { refreshed.push(quality); return selection(info, quality) },
+      async resolveFromOtherSource(info, quality) {
+        switched.push(quality)
+        if (!options.switchTo) return null
+        return { ...selection(info, quality), url: options.switchTo.url ?? 'https://example.test/other', resolvedSource: options.switchTo.source ?? 'tx' }
+      },
     },
     './online': { async getPicUrl() { return null }, async getLyricInfo() { return { lyric: '[00:00]Lyric' } } },
     '@/store/setting/state': { setting: settings },
+    '@/store/list/state': {
+      defaultList: { id: 'default', name: '试听列表' },
+      loveList: { id: 'love', name: '我的收藏' },
+      userList: [{ id: 'u1', name: '车机/歌单' }],
+    },
+    '@/config/constant': { LIST_IDS: { DEFAULT: 'default', LOVE: 'love', TEMP: 'temp', DOWNLOAD: 'download' } },
     '@/utils/fs': {
       async ensureMusicDownloadDirectory(savePath) { return savePath },
+      async ensureDownloadSubDirectory(parent, name) { const dir = `${parent}/${name}`; dirs.push(dir); return dir },
       async existsMusicDownloadTarget(file) { return files.has(file) },
       async removeMusicDownloadTarget(file) { files.delete(file) },
       async scanMusicDownloadFile() {},
@@ -192,7 +211,7 @@ function downloaderSetup(options = {}) {
         jobs.set(jobId, { resolve, reject })
         if (!options.pending) {
           queueMicrotask(() => {
-            args.begin?.({ jobId, contentLength: 100, headers: options.headers ?? {} })
+            args.begin?.({ jobId, contentLength: 100, headers: downloads.length === 1 ? (options.headers ?? {}) : (options.headersAfterFirst ?? {}) })
             args.progress?.({ bytesWritten: 100, contentLength: 100 })
             resolve({ statusCode: options.statusCode ?? 200, bytesWritten: options.bytesWritten ?? 100 })
           })
@@ -216,7 +235,7 @@ function downloaderSetup(options = {}) {
   }, {
     global: { lx: { qualityList: { kw: ['128k', '320k', 'flac', 'master'] } }, i18n, app_event: { downloadListUpdate() {} } },
   })
-  return { ...api, files, downloads, settings, tags, stopped, notices, refreshed, jobs }
+  return { ...api, files, downloads, settings, tags, stopped, notices, refreshed, jobs, dirs, switched }
 }
 
 test('selected quality reaches the download and real metadata writer', async() => {
@@ -240,8 +259,27 @@ test('settings are snapshotted when confirming and metadata switch is respected'
   assert.equal(setup.tags.length, 0)
 })
 
-test('concurrent same-name songs and existing files never overwrite one another', async() => {
-  const setup = downloaderSetup({ existing: ['/downloads/Song - Artist.mp3'] })
+test('existing files are skipped when the switch is on and overwritten when it is off', async() => {
+  const skip = downloaderSetup({ existing: ['/downloads/Song - Artist.mp3'] })
+  const skipped = await skip.downloadMusicToLocal(song(), selection())
+  assert.equal(skipped, '/downloads/Song - Artist.mp3')
+  assert.equal(skip.downloads.length, 0)
+  assert.equal(skip.getDownloadTasks()[0].status, 'completed')
+  assert.match(skip.notices.at(-1), /download_skip_exist_file/)
+  assert.ok(skip.files.has('/downloads/Song - Artist.mp3'))
+
+  const overwrite = downloaderSetup({
+    existing: ['/downloads/Song - Artist.mp3'],
+    settings: { 'download.skipExistFile': false },
+  })
+  const result = await overwrite.downloadMusicToLocal(song(), selection())
+  assert.equal(result, '/downloads/Song - Artist.mp3')
+  assert.equal(overwrite.downloads.length, 1)
+  assert.equal(overwrite.files.size, 1)
+})
+
+test('concurrent same-name songs get distinct paths instead of overwriting', async() => {
+  const setup = downloaderSetup()
   const first = song('1')
   const second = song('2')
   const results = await Promise.all([
@@ -249,9 +287,19 @@ test('concurrent same-name songs and existing files never overwrite one another'
     setup.downloadMusicToLocal(second, selection(second)),
   ])
   assert.equal(new Set(results).size, 2)
-  assert.ok(results.includes('/downloads/Song - Artist (1).mp3'))
-  assert.ok(results.includes('/downloads/Song - Artist (2).mp3'))
-  assert.equal(setup.files.size, 3)
+  assert.deepEqual(results.sort(), ['/downloads/Song - Artist (1).mp3', '/downloads/Song - Artist.mp3'])
+  assert.equal(setup.files.size, 2)
+})
+
+test('grouping by list name saves into a sanitized subdirectory', async() => {
+  const setup = downloaderSetup({ settings: { 'download.isSavePathGroupByListName': true } })
+  const fromUserList = await setup.downloadMusicToLocal(song('1'), selection(song('1')), 'u1')
+  assert.equal(fromUserList, '/downloads/车机歌单/Song - Artist.mp3')
+  assert.deepEqual(setup.dirs, ['/downloads/车机歌单'])
+  const fromLove = await setup.downloadMusicToLocal(song('2'), selection(song('2')), 'love')
+  assert.equal(fromLove, '/downloads/我的收藏/Song - Artist.mp3')
+  const fromSearch = await setup.downloadMusicToLocal(song('3'), selection(song('3')))
+  assert.equal(fromSearch, '/downloads/试听列表/Song - Artist.mp3')
 })
 
 test('double confirmation deduplicates and expired URLs refresh the same quality', async() => {
@@ -281,7 +329,44 @@ test('HTTP errors, empty files and HTML responses remove partial downloads', asy
     assert.equal(setup.getDownloadTasks()[0].status, 'error')
     assert.equal(setup.isMusicDownloading(song()), false)
     assert.equal(setup.tags.length, 0)
+    assert.equal(setup.switched.length, 0)
   }
+})
+
+test('HTML response switches source and downloads once when the switch is on', async() => {
+  const setup = downloaderSetup({
+    headers: { 'Content-Type': 'text/html' },
+    settings: { 'download.isUseOtherSource': true },
+    switchTo: { url: 'https://example.test/other.mp3', source: 'tx' },
+  })
+  const result = await setup.downloadMusicToLocal(song(), selection())
+  assert.equal(result, '/downloads/Song - Artist.mp3')
+  assert.deepEqual(setup.switched, ['320k'])
+  assert.equal(setup.downloads.length, 2)
+  assert.equal(setup.downloads[1].url, 'https://example.test/other.mp3')
+  assert.equal(setup.files.size, 1)
+  const task = setup.getDownloadTasks()[0]
+  assert.equal(task.status, 'completed')
+})
+
+test('bad responses are not retried twice and fail when no other source is available', async() => {
+  const noSwitch = downloaderSetup({
+    headers: { 'Content-Type': 'text/html' },
+    settings: { 'download.isUseOtherSource': true },
+  })
+  await assert.rejects(noSwitch.downloadMusicToLocal(song(), selection()), /download_failed/)
+  assert.equal(noSwitch.downloads.length, 1)
+  assert.equal(noSwitch.files.size, 0)
+
+  const alsoBad = downloaderSetup({
+    statusCode: 403,
+    settings: { 'download.isUseOtherSource': true },
+    switchTo: { url: 'https://example.test/other.mp3', source: 'tx' },
+  })
+  await assert.rejects(alsoBad.downloadMusicToLocal(song(), selection()), /download/)
+  assert.equal(alsoBad.downloads.length, 2)
+  assert.equal(alsoBad.files.size, 0)
+  assert.equal(alsoBad.getDownloadTasks()[0].status, 'error')
 })
 
 test('removing an active download stops even job zero and cleans partial audio', async() => {
@@ -316,7 +401,7 @@ test('permission denial and mismatched song selections never start a transfer', 
 test('both list entry points use the shared mandatory quality dialog', () => {
   for (const file of ['src/components/OnlineList/index.tsx', 'src/screens/Home/Views/Mylist/MusicList/index.tsx']) {
     const source = fs.readFileSync(path.join(root, file), 'utf8')
-    assert.match(source, /onDownload=\{info => \{ downloadModalRef\.current\?\.show\(info\.musicInfo\)/)
+    assert.match(source, /onDownload=\{info => \{ downloadModalRef\.current\?\.show\(info\.musicInfo(?:, info\.listId)?\)/)
     assert.match(source, /<MusicDownloadModal/)
   }
   const source = fs.readFileSync(path.join(root, 'src/components/MusicDownloadModal.tsx'), 'utf8')

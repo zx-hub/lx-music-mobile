@@ -64,6 +64,23 @@ export const createDownloadFileName = (template: string, musicInfo: LX.Music.Mus
   return result.replace(/[.\s]+$/g, '')
 }
 
+// 「按列表名保存到子目录」用：把列表名变成安全的目录名，超长按字节裁剪
+export const createDownloadSubdirName = (name: string) => {
+  const trimmed = name
+    .replace(INVALID_FILE_CHARACTERS, '')
+    .replace(/^[.\s]+|[.\s]+$/g, '')
+  let result = ''
+  let bytes = 0
+  for (const char of trimmed) {
+    const code = char.codePointAt(0)!
+    const length = code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4
+    if (bytes + length > 120) break
+    bytes += length
+    result += char
+  }
+  return result.replace(/[.\s]+$/g, '')
+}
+
 export const getDownloadExtension = (url: string, quality: LX.Quality, contentType = '') => {
   const type = contentType.toLowerCase().split(';')[0].trim()
   const formats: Record<string, string> = {

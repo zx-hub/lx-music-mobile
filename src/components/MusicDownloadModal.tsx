@@ -14,15 +14,16 @@ import { resolveDownloadSelection, type DownloadSelection } from '@/core/music/d
 import { isMusicDownloading } from '@/core/music/downloader'
 
 export interface MusicDownloadModalType {
-  show: (musicInfo: LX.Music.MusicInfo) => void
+  show: (musicInfo: LX.Music.MusicInfo, listId?: string | null) => void
 }
 
 interface Props {
-  onDownload: (musicInfo: LX.Music.MusicInfoOnline, selection: DownloadSelection) => void
+  onDownload: (musicInfo: LX.Music.MusicInfoOnline, selection: DownloadSelection, listId?: string | null) => void
 }
 
-const Content = ({ musicInfo, onDownload, onHide }: Props & {
+const Content = ({ musicInfo, listId, onDownload, onHide }: Props & {
   musicInfo: LX.Music.MusicInfoOnline
+  listId?: string | null
   onHide: () => void
 }) => {
   const t = useI18n()
@@ -65,7 +66,7 @@ const Content = ({ musicInfo, onDownload, onHide }: Props & {
     if (!selection || selection.quality !== quality || busy || confirmed.current) return
     confirmed.current = true
     alertRef.current?.setVisible(false)
-    onDownload(musicInfo, selection)
+    onDownload(musicInfo, selection, listId)
   }
 
   return (
@@ -118,18 +119,20 @@ const Content = ({ musicInfo, onDownload, onHide }: Props & {
 
 export default forwardRef<MusicDownloadModalType, Props>(({ onDownload }, ref) => {
   const [musicInfo, setMusicInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
+  const listIdRef = useRef<string | null>(null)
   useImperativeHandle(ref, () => ({
-    show(info) {
+    show(info, listId) {
       if (info.source === 'local') return
       if (isMusicDownloading(info)) {
         toast(global.i18n.t('download_start', { name: info.name }))
         return
       }
+      listIdRef.current = listId ?? null
       setMusicInfo(info)
     },
   }))
   return musicInfo
-    ? <Content key={`${musicInfo.source}:${musicInfo.id}`} musicInfo={musicInfo} onDownload={onDownload} onHide={() => { setMusicInfo(null) }} />
+    ? <Content key={`${musicInfo.source}:${musicInfo.id}`} musicInfo={musicInfo} listId={listIdRef.current} onDownload={onDownload} onHide={() => { setMusicInfo(null) }} />
     : null
 })
 

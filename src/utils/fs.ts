@@ -43,6 +43,15 @@ export const ensureMusicDownloadDirectory = async(savePath?: string): Promise<st
   return dir
 }
 
+// 「按列表名保存到子目录」用：确保子目录存在
+export const ensureDownloadSubDirectory = async(parent: string, name: string): Promise<string> => {
+  const dir = `${parent}/${name}`.replace(/\/+/g, '/')
+  if (!(await RNFS.exists(dir))) {
+    await RNFS.mkdir(dir)
+  }
+  return dir
+}
+
 export const existsMusicDownloadTarget = async(path: string): Promise<boolean> => {
   return RNFS.exists(path)
 }
@@ -55,30 +64,52 @@ export interface MusicDownloadDirItem {
 }
 
 export const readMusicDownloadDirectory = async(): Promise<MusicDownloadDirItem[]> => {
-  const dir = getMusicDownloadDirectoryPath()
+  // 开启「按列表名保存到子目录」后，文件会分布在列表子目录里，需要展开一层
+  const maxDepth = settingState.setting['download.isSavePathGroupByListName'] ? 1 : 0
+  return readDownloadDirItems(getMusicDownloadDirectoryPath(), maxDepth)
+}
+
+const readDownloadDirItems = async(dir: string, depth: number): Promise<MusicDownloadDirItem[]> => {
   if (!(await RNFS.exists(dir))) return []
   if (Platform.OS === 'android') {
     const list = await RNFS.readDir(dir)
-    return list.map(item => ({
-      name: item.name,
-      path: item.path,
-      isFile: item.isFile(),
-      size: typeof item.size === 'number' ? item.size : Number(item.size) || 0,
-    }))
+    const items: MusicDownloadDirItem[] = []
+    for (const item of list) {
+      if (item.isDirectory()) {
+        if (depth > 0) items.push(...await readDownloadDirItems(item.path, depth - 1).catch(() => []))
+        continue
+      }
+      items.push({
+        name: item.name,
+        path: item.path,
+        isFile: item.isFile(),
+        size: typeof item.size === 'number' ? item.size : Number(item.size) || 0,
+      })
+    }
+    return items
   }
   const list = await FileSystem.ls(dir)
-  return list.map((item: {
+  const items: MusicDownloadDirItem[] = []
+  for (const item of list as Array<{
     name: string
     path: string
     isFile?: boolean
     isDirectory?: boolean
     size?: number
-  }) => ({
-    name: item.name,
-    path: item.path,
-    isFile: item.isFile === true || item.isDirectory === false,
-    size: item.size ?? 0,
-  }))
+  }>) {
+    const isDirectory = item.isDirectory === true || item.isFile === false
+    if (isDirectory) {
+      if (depth > 0) items.push(...await readDownloadDirItems(item.path, depth - 1).catch(() => []))
+      continue
+    }
+    items.push({
+      name: item.name,
+      path: item.path,
+      isFile: item.isFile === true || item.isDirectory === false,
+      size: item.size ?? 0,
+    })
+  }
+  return items
 }
 
 export const scanMusicDownloadFile = async(path: string): Promise<void> => {

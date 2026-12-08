@@ -73,14 +73,14 @@ export const handleShare = (musicInfo: SelectInfo['musicInfo']) => {
   shareMusic(settingState.setting['common.shareType'], settingState.setting['download.fileName'], musicInfo)
 }
 
-export const handleDownload = async(musicInfo: SelectInfo['musicInfo'], selection: DownloadSelection) => {
+export const handleDownload = async(musicInfo: SelectInfo['musicInfo'], selection: DownloadSelection, listId?: string | null) => {
   if (musicInfo.source == 'local') return
   if (isMusicDownloading(musicInfo)) {
     toast(global.i18n.t('download_start', { name: musicInfo.name }))
     return
   }
   try {
-    await downloadMusicToLocal(musicInfo, selection)
+    await downloadMusicToLocal(musicInfo, selection, listId)
   } catch (err) {
     console.error(err)
     toast(err instanceof Error && err.message ? err.message : global.i18n.t('download_failed'), 'long')

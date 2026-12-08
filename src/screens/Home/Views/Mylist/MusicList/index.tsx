@@ -157,7 +157,7 @@ export default () => {
         ref={listMenuRef}
         onPlay={info => { handlePlay(info.listId, info.index) }}
         onPlayLater={info => { hancelExitSelect(); handlePlayLater(info.listId, info.musicInfo, info.selectedList, hancelExitSelect) }}
-        onDownload={info => { downloadModalRef.current?.show(info.musicInfo) }}
+        onDownload={info => { downloadModalRef.current?.show(info.musicInfo, info.listId) }}
         onRemove={info => { hancelExitSelect(); handleRemove(info.listId, info.musicInfo, info.selectedList, hancelExitSelect) }}
         onDislikeMusic={info => { void handleDislikeMusic(info.musicInfo) }}
         onCopyName={info => { handleShare(info.musicInfo) }}
@@ -174,7 +174,7 @@ export default () => {
         onUpdate={handleUpdateMetadata}
       />
       <MusicToggleModal ref={musicToggleModalRef} />
-      <MusicDownloadModal ref={downloadModalRef} onDownload={(info, selection) => { void handleDownload(info, selection) }} />
+      <MusicDownloadModal ref={downloadModalRef} onDownload={(info, selection, listId) => { void handleDownload(info, selection, listId) }} />
     </View>
   )
 }

@@ -215,7 +215,7 @@ declare global {
       /**
        * 播放详情页-是否缩放当前播放的歌词行
        */
-      // 'playDetail.isZoomActiveLrc': boolean
+      'playDetail.isZoomActiveLrc': boolean
 
       /**
        * 播放详情页-是否允许通过歌词调整播放进度
@@ -368,6 +368,8 @@ declare global {
        * 无法从原始来源下载时，是否尝试切换到其他来源
        */
       'download.isUseOtherSource': boolean
+  'download.skipExistFile': boolean
+  'download.isSavePathGroupByListName': boolean
       'download.isEmbedPic': boolean
       'download.isEmbedLyric': boolean
       'download.isEmbedLyricTranslation': boolean

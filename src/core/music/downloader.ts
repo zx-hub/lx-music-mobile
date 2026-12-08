@@ -3,10 +3,11 @@ import {
   getPicUrl,
   getLyricInfo,
 } from './online'
-import { buildMusicDownloadHeaders, resolveDownloadSelection, type DownloadSelection } from './downloadInfo'
+import { buildMusicDownloadHeaders, resolveDownloadSelection, resolveFromOtherSource, type DownloadSelection } from './downloadInfo'
 import settingState from '@/store/setting/state'
 import {
   downloadFile,
+  ensureDownloadSubDirectory,
   ensureMusicDownloadDirectory,
   existsMusicDownloadTarget,
   removeMusicDownloadTarget,
@@ -14,11 +15,13 @@ import {
   stopDownload,
   temporaryDirectoryPath,
 } from '@/utils/fs'
-import { createDownloadFileName } from '@/utils/download'
+import { createDownloadFileName, createDownloadSubdirName } from '@/utils/download'
 import { sizeFormate } from '@/utils'
 import { confirmDialog, requestStoragePermission, toast } from '@/utils/tools'
 import { writeLyric, writePic, writeMetadata } from '@/utils/localMediaMetadata'
 import { buildLyrics } from '@/utils/lrcTools'
+import listState from '@/store/list/state'
+import { LIST_IDS } from '@/config/constant'
 
 const AUDIO_EXT_RXP = /\.([a-zA-Z0-9]{2,5})(?:\?|#|$)/
 
@@ -49,6 +52,28 @@ const downloadTaskStates = new Map<string, DownloadTaskState>()
 const reservedPaths = new Set<string>()
 
 const getDownloadTaskKey = (musicInfo: LX.Music.MusicInfoOnline) => `${musicInfo.source}:${musicInfo.id}`
+
+/**
+ * 「按列表名保存到子目录」用：把列表 id 还原成目录名。
+ * 从搜索结果下载时没有列表概念，退回默认列表名。
+ */
+export const getDownloadListName = (listId?: string | null) => {
+  if (listId) {
+    if (listId == LIST_IDS.LOVE) return listState.loveList.name
+    const userList = listState.userList.find(list => list.id == listId)
+    if (userList) return userList.name
+  }
+  return listState.defaultList.name
+}
+
+const resolveDownloadDir = async(settings: LX.AppSetting, listId?: string | null) => {
+  const downloadDir = await ensureMusicDownloadDirectory(settings['download.savePath'])
+  if (!settings['download.isSavePathGroupByListName']) return downloadDir
+  const subDirName = createDownloadSubdirName(getDownloadListName(listId))
+  if (!subDirName) return downloadDir
+  return ensureDownloadSubDirectory(downloadDir, subDirName)
+}
+
 const notifyDownloadListUpdate = () => {
   global.app_event.downloadListUpdate()
 }
@@ -197,7 +222,7 @@ const ensureAndroidStorageForPublicDownload = async() => {
   throw new Error(global.i18n.t('download_permission_blocked_message'))
 }
 
-const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selection: DownloadSelection, settings: LX.AppSetting) => {
+const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selection: DownloadSelection, settings: LX.AppSetting, listId?: string | null, isRetried = false) => {
   await ensureAndroidStorageForPublicDownload()
 
   const taskId = getDownloadTaskKey(musicInfo)
@@ -207,32 +232,45 @@ const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selec
   assertActive()
   if (selection.musicId !== musicInfo.id || selection.source !== musicInfo.source) throw new Error(global.i18n.t('download_failed'))
   if (!global.lx.qualityList[musicInfo.source]?.includes(selection.quality)) throw new Error(global.i18n.t('download_quality_unsupported'))
-  const downloadDir = await ensureMusicDownloadDirectory(settings['download.savePath'])
-  const { quality, url, ext } = Date.now() - selection.resolvedAt > 60_000
+  const downloadDir = await resolveDownloadDir(settings, listId)
+  const resolved = Date.now() - selection.resolvedAt > 60_000
     ? await resolveDownloadSelection(musicInfo, selection.quality)
     : selection
+  const { quality, url, ext, resolvedSource } = resolved
   assertActive()
   const baseName = createDownloadFileName(settings['download.fileName'], musicInfo, quality)
-  let index = 0
-  let savePath = ''
-  while (true) {
-    const suffix = index === 0 ? '' : ` (${index})`
-    savePath = `${downloadDir}/${baseName}${suffix}.${ext}`.replace(/\/+/g, '/')
-    if (!reservedPaths.has(savePath)) {
-      reservedPaths.add(savePath)
-      try {
-        if (!(await existsMusicDownloadTarget(savePath))) break
-      } catch (err) {
-        reservedPaths.delete(savePath)
-        throw err
-      }
-      reservedPaths.delete(savePath)
-    }
+  // 只在“同一路径已被并发任务占用”时加序号，避免两个任务写同一个文件；
+  // 磁盘上已存在同名文件时按「跳过已存在文件」开关处理，不再默默生成 " (1)" 副本
+  let index = 1
+  let savePath = `${downloadDir}/${baseName}.${ext}`.replace(/\/+/g, '/')
+  while (reservedPaths.has(savePath)) {
+    savePath = `${downloadDir}/${baseName} (${index}).${ext}`.replace(/\/+/g, '/')
     index++
   }
+  reservedPaths.add(savePath)
 
   try {
     assertActive()
+    const fileName = savePath.split(/\/|\\/).at(-1) ?? ''
+    if (await existsMusicDownloadTarget(savePath)) {
+      if (settings['download.skipExistFile']) {
+        const message = global.i18n.t('download_skip_exist_file', { name: fileName })
+        updateTaskState(taskId, {
+          filePath: savePath,
+          fileName,
+          quality,
+          ext,
+          status: 'completed',
+          statusText: message,
+          progress: 1,
+          jobId: null,
+        })
+        toast(message)
+        return savePath
+      }
+      await removeMusicDownloadTarget(savePath)
+    }
+
     updateTaskState(taskId, {
       filePath: savePath,
       fileName: savePath.split(/\/|\\/).at(-1) ?? '',
@@ -248,7 +286,7 @@ const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selec
 
     const job = downloadFile(url, savePath, {
       background: true,
-      headers: buildMusicDownloadHeaders(musicInfo),
+      headers: buildMusicDownloadHeaders(musicInfo, resolvedSource),
       progressInterval: 500,
       begin: ({ jobId, contentLength, headers }) => {
         const contentType = Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === 'content-type')?.[1] ?? ''
@@ -281,10 +319,37 @@ const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selec
       },
     })
     updateTaskState(taskId, { jobId: job.jobId })
-    const result = await job.promise
+    let result: Awaited<typeof job.promise> | null = null
+    try {
+      result = await job.promise
+    } catch (err) {
+      // 服务端给的不是音频时会主动 stopDownload，这里可能以“取消”形式抛错，按坏响应处理
+      if (!invalidResponse) throw err
+    }
     assertActive()
-    if (invalidResponse || result.bytesWritten === 0) throw new Error(global.i18n.t('download_failed'))
-    if (result.statusCode < 200 || result.statusCode >= 300) {
+    const isBadResponse = invalidResponse ||
+      result == null ||
+      result.bytesWritten === 0 ||
+      result.statusCode < 200 ||
+      result.statusCode >= 300
+    if (isBadResponse) {
+      // 链接拿到了但服务端给的不是音频（拦截页、错误 JSON、跳转页），
+      // 等价于“取链失败”：开关打开时换一次源重下，避免用户只能看到“下载失败”
+      if (!isRetried && settings['download.isUseOtherSource']) {
+        const switched = await resolveFromOtherSource(musicInfo, quality).catch((err: unknown) => {
+          console.warn('download toggle source failed', err)
+          return null
+        })
+        assertActive()
+        if (switched) {
+          console.log('download toggle source:', switched.resolvedSource, musicInfo.name)
+          await removeMusicDownloadTarget(savePath).catch(() => {})
+          // 先释放本次占位，否则重下会误判为并发占用而多出 " (1)" 后缀
+          reservedPaths.delete(savePath)
+          return await runDownloadMusicToLocal(musicInfo, switched, settings, listId, true)
+        }
+      }
+      if (result == null || invalidResponse || result.bytesWritten === 0) throw new Error(global.i18n.t('download_failed'))
       throw new Error(`download failed: ${result.statusCode}`)
     }
 
@@ -296,13 +361,14 @@ const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selec
     }
     assertActive()
 
+    const bytesWritten = result?.bytesWritten
     const message = [global.i18n.t('download_success', { path: savePath }), ...warnings].join('\n')
     updateTaskState(taskId, {
       status: 'completed',
       statusText: message,
       progress: 1,
-      downloaded: result.bytesWritten ?? downloadTaskStates.get(taskId)?.downloaded ?? 0,
-      total: result.bytesWritten ?? downloadTaskStates.get(taskId)?.total ?? 0,
+      downloaded: bytesWritten ?? downloadTaskStates.get(taskId)?.downloaded ?? 0,
+      total: bytesWritten ?? downloadTaskStates.get(taskId)?.total ?? 0,
       speed: '',
       errorMessage: warnings.join('\n'),
       jobId: null,
@@ -318,7 +384,7 @@ const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selec
   }
 }
 
-export const downloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selection: DownloadSelection) => {
+export const downloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selection: DownloadSelection, listId?: string | null) => {
   const taskKey = getDownloadTaskKey(musicInfo)
   const downloadingTask = downloadingTasks.get(taskKey)
   if (downloadingTask) return downloadingTask
@@ -327,7 +393,7 @@ export const downloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, s
   notifyDownloadListUpdate()
   toast(global.i18n.t('download_start', { name: musicInfo.name }))
 
-  const task = runDownloadMusicToLocal(musicInfo, selection, { ...settingState.setting })
+  const task = runDownloadMusicToLocal(musicInfo, selection, { ...settingState.setting }, listId)
     .catch((err: any) => {
       updateTaskState(taskKey, {
         status: 'error',

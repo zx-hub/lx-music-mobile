@@ -38,7 +38,7 @@ const defaultSetting: LX.AppSetting = {
   'player.isShowBluetoothFullLyric': false,
   'player.isShowCarwithLyric': false,
 
-  // 'playDetail.isZoomActiveLrc': false,
+  'playDetail.isZoomActiveLrc': false,
   // 'playDetail.isShowLyricProgressSetting': false,
   'playDetail.style.align': 'left',
   'playDetail.vertical.style.lrcFontSize': 210,
@@ -76,6 +76,8 @@ const defaultSetting: LX.AppSetting = {
   'download.savePath': '',
   'download.quality': '320k',
   'download.isUseOtherSource': false,
+  'download.skipExistFile': true,
+  'download.isSavePathGroupByListName': false,
   'download.isEmbedPic': false,
   'download.isEmbedLyric': false,
   'download.isEmbedLyricTranslation': false,
