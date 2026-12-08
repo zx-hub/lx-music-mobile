@@ -79,7 +79,8 @@ const defaultSetting: LX.AppSetting = {
   'download.writeMetadata': true,
   'download.savePath': '',
   'download.quality': '320k',
-  'download.isUseOtherSource': false,
+  // 车机/移动端第三方音源经常「能播不能下」（取链返回死链），默认开启自动换源
+  'download.isUseOtherSource': true,
   'download.skipExistFile': true,
   'download.isSavePathGroupByListName': false,
   'download.isEmbedPic': false,

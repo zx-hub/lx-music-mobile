@@ -105,6 +105,14 @@ export const initSetting = async() => {
 
   // console.log(setting)
   const updatedSetting = updateSetting(setting, true)
+
+  // 一次性迁移：第三方音源普遍「能播不能下」，把「自动换源下载」的老默认 false 抹成 true。
+  // 只做一次，之后用户在设置里关掉不会被再次覆盖
+  if (setting && !(await getData(storageDataPrefix.downloadAutoToggleMigrated))) {
+    updatedSetting.setting['download.isUseOtherSource'] = true
+    void saveData(storageDataPrefix.downloadAutoToggleMigrated, true)
+  }
+
   void saveData(storageDataPrefix.setting, updatedSetting.setting)
 
   return updatedSetting

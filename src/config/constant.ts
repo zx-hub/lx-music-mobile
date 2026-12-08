@@ -85,6 +85,9 @@ export const storageDataPrefix = {
   apiSourceMeta: '@api_source_meta__',
   apiSourceInitDone: '@api_source_init_done',
   apiSourceMirrorStats: '@api_source_mirror_stats',
+
+  // 一次性标记：老用户把「自动换源下载」默认改成开启（之后用户手动关掉就不再动）
+  downloadAutoToggleMigrated: '@download_auto_toggle_migrated',
 } as const
 
 // v0.x.x 版本的 data keys
