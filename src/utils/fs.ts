@@ -35,11 +35,28 @@ export const getMusicDownloadDirectoryPath = (savePath = settingState.setting['d
   return `${privateStorageDirectoryPath}/download/${MUSIC_DOWNLOAD_APP_FOLDER}`.replace(/\/+/g, '/')
 }
 
+/**
+ * 目录存在不代表能写：Android 10+ 分区存储、车机只读分区、目录属主变更（重装后 uid 变化）都会让
+ * 写入静默失败，直到下载跑完才报一个笼统的“下载失败”。这里先写一个探针文件把问题提前暴露出来。
+ */
+const WRITE_PROBE_FILE = '.lx_write_test'
+const assertDirectoryWritable = async(dir: string) => {
+  const probe = `${dir}/${WRITE_PROBE_FILE}`
+  try {
+    await RNFS.writeFile(probe, 'ok', 'utf8')
+    await RNFS.unlink(probe).catch(() => {})
+  } catch (err) {
+    console.warn('download dir not writable', dir, err)
+    throw new Error(global.i18n.t('download_dir_unwritable', { path: dir }))
+  }
+}
+
 export const ensureMusicDownloadDirectory = async(savePath?: string): Promise<string> => {
   const dir = getMusicDownloadDirectoryPath(savePath)
   if (!(await RNFS.exists(dir))) {
     await RNFS.mkdir(dir)
   }
+  await assertDirectoryWritable(dir)
   return dir
 }
 

@@ -327,15 +327,25 @@ const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selec
       if (!invalidResponse) throw err
     }
     assertActive()
-    const isBadResponse = invalidResponse ||
-      result == null ||
-      result.bytesWritten === 0 ||
-      result.statusCode < 200 ||
-      result.statusCode >= 300
-    if (isBadResponse) {
-      // 链接拿到了但服务端给的不是音频（拦截页、错误 JSON、跳转页），
-      // 等价于“取链失败”：开关打开时换一次源重下，避免用户只能看到“下载失败”
-      if (!isRetried && settings['download.isUseOtherSource']) {
+    // 失败分三类，处理方式完全不同：
+    // 1) HTTP 错误码（403/410/404…）＝ 音源给的链接是死链，换源能救
+    // 2) 200 但一个字节都没写 ＝ 落盘失败（目录权限/空间），换源没用
+    // 3) 200 写了内容但不是音频 ＝ 拦截页/错误 JSON，也算取链失败
+    const isHttpError = result != null && (result.statusCode < 200 || result.statusCode >= 300)
+    const isWriteFailed = !isHttpError && result != null && result.bytesWritten === 0
+    const isBadContent = invalidResponse || result == null
+    if (isHttpError || isWriteFailed || isBadContent) {
+      console.log('download result:', {
+        name: musicInfo.name,
+        source: resolvedSource,
+        quality,
+        url,
+        savePath,
+        statusCode: result?.statusCode,
+        bytesWritten: result?.bytesWritten,
+        invalidResponse,
+      })
+      if (!isWriteFailed && !isRetried && settings['download.isUseOtherSource']) {
         const switched = await resolveFromOtherSource(musicInfo, quality).catch((err: unknown) => {
           console.warn('download toggle source failed', err)
           return null
@@ -349,8 +359,10 @@ const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selec
           return await runDownloadMusicToLocal(musicInfo, switched, settings, listId, true)
         }
       }
-      if (result == null || invalidResponse || result.bytesWritten === 0) throw new Error(global.i18n.t('download_failed'))
-      throw new Error(`download failed: ${result.statusCode}`)
+      // 之前一律抛 download_failed，用户和日志都看不出真正原因
+      if (isWriteFailed) throw new Error(global.i18n.t('download_write_failed', { path: savePath }))
+      if (isHttpError) throw new Error(global.i18n.t('download_http_failed', { code: String(result!.statusCode) }))
+      throw new Error(global.i18n.t('download_bad_response'))
     }
 
     const warnings = await writeDownloadMetadata(savePath, musicInfo, settings)
