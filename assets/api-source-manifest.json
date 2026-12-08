@@ -1,0 +1,21 @@
+[
+  { "key": "changqing", "name": "长青SVIP音源", "repo": "pdone/lx-music-source", "path": "changqing/latest.js", "priority": 10, "tags": ["SVIP"] },
+  { "key": "feichangdao", "name": "非常刀", "repo": "pdone/lx-music-source", "path": "feichangdao/latest.js", "priority": 20 },
+  { "key": "fish", "name": "fish_music", "repo": "pdone/lx-music-source", "path": "fish/latest.js", "priority": 30 },
+  { "key": "flower", "name": "Flower", "repo": "pdone/lx-music-source", "path": "flower/latest.js", "priority": 40 },
+  { "key": "grass", "name": "Grass", "repo": "pdone/lx-music-source", "path": "grass/latest.js", "priority": 50 },
+  { "key": "helloworld", "name": "HelloWorld", "repo": "pdone/lx-music-source", "path": "helloworld/latest.js", "priority": 60 },
+  { "key": "huanyin", "name": "幻音", "repo": "pdone/lx-music-source", "path": "huanyin/latest.js", "priority": 70 },
+  { "key": "huibq", "name": "Huibq", "repo": "pdone/lx-music-source", "path": "huibq/latest.js", "priority": 80 },
+  { "key": "hyw", "name": "HYWmusic", "repo": "pdone/lx-music-source", "path": "hyw/latest.js", "priority": 90, "tags": ["公益"] },
+  { "key": "ikun", "name": "ikun", "repo": "pdone/lx-music-source", "path": "ikun/latest.js", "priority": 100, "hidden": true },
+  { "key": "jiexiang", "name": "JieXiang", "repo": "pdone/lx-music-source", "path": "jiexiang/latest.js", "priority": 110 },
+  { "key": "juhe", "name": "JuheApi", "repo": "pdone/lx-music-source", "path": "juhe/latest.js", "priority": 120, "tags": ["聚合"] },
+  { "key": "qdy", "name": "QDY", "repo": "pdone/lx-music-source", "path": "qdy/latest.js", "priority": 130 },
+  { "key": "qingliang", "name": "轻量音源", "repo": "pdone/lx-music-source", "path": "qingliang/latest.js", "priority": 140, "tags": ["聚合", "多平台并行"] },
+  { "key": "sixyin", "name": "SixYin", "repo": "pdone/lx-music-source", "path": "sixyin/latest.js", "priority": 150, "hidden": true },
+  { "key": "suyin", "name": "溯音", "repo": "pdone/lx-music-source", "path": "suyin/latest.js", "priority": 160 },
+  { "key": "xinghai", "name": "星海音乐源", "repo": "pdone/lx-music-source", "path": "xinghai/latest.js", "priority": 170 },
+  { "key": "xinglan", "name": "星澜聚合音源", "repo": "pdone/lx-music-source", "path": "xinglan/latest.js", "priority": 180, "tags": ["聚合"] },
+  { "key": "yuningxi", "name": "玉宁熙Pro", "repo": "pdone/lx-music-source", "path": "yuningxi/latest.js", "priority": 190, "hidden": true }
+]

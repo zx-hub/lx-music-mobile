@@ -1,5 +1,6 @@
 import { getData, saveData, getAllKeys, removeDataMultiple, saveDataMultiple, removeData, getDataMultiple } from '@/plugins/storage'
 import { DEFAULT_SETTING, LIST_IDS, storageDataPrefix, type NAV_ID_Type } from '@/config/constant'
+import { type ApiSourceMeta, type MirrorStats } from '@/core/apiSourceCenter/types'
 import { throttle } from './common'
 // import { gzip, ungzip } from '@/utils/nativeModules/gzip'
 // import { readFile, writeFile, temporaryDirectoryPath, unlink } from '@/utils/fs'
@@ -589,4 +590,46 @@ export const setUserApiAllowShowUpdateAlert = async(id: string, enable: boolean)
   if (!targetApi) return
   targetApi.allowShowUpdateAlert = enable
   await saveData(userApiPrefix, userApis)
+}
+
+// ===== 音源中心 =====
+const apiSourceMetaPrefix = storageDataPrefix.apiSourceMeta
+const apiSourceInitDoneKey = storageDataPrefix.apiSourceInitDone
+const apiSourceMirrorStatsKey = storageDataPrefix.apiSourceMirrorStats
+
+let apiSourceMetaList: ApiSourceMeta[] = []
+export const getApiSourceMetaList = async(): Promise<ApiSourceMeta[]> => {
+  apiSourceMetaList = await getData<ApiSourceMeta[]>(apiSourceMetaPrefix) ?? []
+  return [...apiSourceMetaList]
+}
+export const getApiSourceMeta = async(id: string): Promise<ApiSourceMeta | undefined> => {
+  if (!apiSourceMetaList.length) await getApiSourceMetaList()
+  return apiSourceMetaList.find(meta => meta.id == id)
+}
+/** 同 id 覆盖写入，保证重装/更新后不会堆出两条记录 */
+export const saveApiSourceMeta = async(meta: ApiSourceMeta) => {
+  const index = apiSourceMetaList.findIndex(item => item.id == meta.id)
+  if (index > -1) apiSourceMetaList[index] = { ...apiSourceMetaList[index], ...meta }
+  else apiSourceMetaList.push(meta)
+  await saveData(apiSourceMetaPrefix, apiSourceMetaList)
+}
+export const removeApiSourceMeta = async(ids: string[]) => {
+  if (!apiSourceMetaList.length) await getApiSourceMetaList()
+  apiSourceMetaList = apiSourceMetaList.filter(meta => !ids.includes(meta.id))
+  await saveData(apiSourceMetaPrefix, apiSourceMetaList)
+}
+
+/** 首启向导是否弹过：选过或点过「先不装」都算，一辈子只弹一次 */
+export const isApiSourceInitDone = async(): Promise<boolean> => {
+  return (await getData<boolean>(apiSourceInitDoneKey)) === true
+}
+export const setApiSourceInitDone = async() => {
+  await saveData(apiSourceInitDoneKey, true)
+}
+
+export const getApiSourceMirrorStats = async(): Promise<MirrorStats> => {
+  return await getData<MirrorStats>(apiSourceMirrorStatsKey) ?? {}
+}
+export const saveApiSourceMirrorStats = async(stats: MirrorStats) => {
+  await saveData(apiSourceMirrorStatsKey, stats)
 }

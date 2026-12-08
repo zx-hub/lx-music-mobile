@@ -3,6 +3,7 @@ import {
   VERSION_MODAL,
   PACT_MODAL,
   SYNC_MODE_MODAL,
+  API_SOURCE_MODAL,
 } from './screenNames'
 import themeState from '@/store/theme/state'
 
@@ -157,6 +158,34 @@ export const showSyncModeModal = () => {
         //     },
         //   },
         // },
+      },
+    },
+  })
+}
+
+/** 首启音源选择向导（一辈子只弹一次，见 core/apiSourceCenter） */
+export const showApiSourceModal = () => {
+  const theme = themeState.theme
+
+  void Navigation.showOverlay({
+    component: {
+      name: API_SOURCE_MODAL,
+      options: {
+        layout: {
+          componentBackgroundColor: 'transparent',
+        },
+        overlay: {
+          interceptTouchOutside: false,
+        },
+        statusBar: {
+          drawBehind: true,
+          visible: true,
+          style: getStatusBarStyle(theme.isDark),
+          backgroundColor: 'transparent',
+        },
+        navigationBar: {
+          backgroundColor: theme['c-content-background'],
+        },
       },
     },
   })

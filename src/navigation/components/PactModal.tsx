@@ -11,6 +11,7 @@ import ModalContent from './ModalContent'
 import { exitApp } from '@/utils/nativeModules/utils'
 import { updateSetting } from '@/core/common'
 import { checkUpdate } from '@/core/version'
+import { maybeShowApiSourceWizard } from '@/core/apiSourceCenter'
 import { initDeeplink } from '@/core/init/deeplink'
 import settingState from '@/store/setting/state'
 
@@ -90,6 +91,8 @@ const Footer = ({ componentId }: { componentId: string }) => {
             onPress: () => {
               void checkUpdate()
               void initDeeplink()
+              // 协议签完、启动提示也关掉之后，才是弹音源向导的时机
+              void maybeShowApiSourceWizard()
             },
           }],
         )

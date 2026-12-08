@@ -22,6 +22,26 @@ declare global {
       'common.apiSource': string
 
       /**
+       * 首启是否弹音源选择向导（关掉则完全不碰音源）
+       */
+      'common.apiSourceAutoInit': boolean
+
+      /**
+       * 首启向导预选（以及安装后记忆）的音源 key
+       */
+      'common.apiSourceDefaultKey': string
+
+      /**
+       * 发现脚本新版本时是否弹提示（只提示，不静默更新）
+       */
+      'common.apiSourceUpdateNotice': boolean
+
+      /**
+       * 自定义镜像前缀，一行一个
+       */
+      'common.apiSourceMirrorCustom': string
+
+      /**
        * 音源名称类型，原名、别名
        */
       'common.sourceNameType': 'alias' | 'real'

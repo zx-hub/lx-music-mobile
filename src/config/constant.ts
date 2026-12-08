@@ -80,6 +80,11 @@ export const storageDataPrefix = {
   dislikeList: '@dislike_list',
 
   userApi: '@user_api__',
+
+  // 音源中心：已装音源的扩展元信息 / 首启向导是否已弹过 / 镜像历史战绩
+  apiSourceMeta: '@api_source_meta__',
+  apiSourceInitDone: '@api_source_init_done',
+  apiSourceMirrorStats: '@api_source_mirror_stats',
 } as const
 
 // v0.x.x 版本的 data keys

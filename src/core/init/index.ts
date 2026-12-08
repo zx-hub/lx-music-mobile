@@ -9,6 +9,7 @@ import initSync from './sync'
 import initCommonState from './common'
 import { initDeeplink } from './deeplink'
 import { setApiSource } from '@/core/apiSource'
+import { maybeShowApiSourceWizard } from '@/core/apiSourceCenter'
 import commonActions from '@/store/common/action'
 import settingState from '@/store/setting/state'
 import { checkUpdate } from '@/core/version'
@@ -24,6 +25,8 @@ const handlePushedHomeScreen = async() => {
       void checkUpdate()
       void initDeeplink()
     }
+    // 音源首启向导：内部自带幂等判断（没装源且没弹过才弹），每次 push 调一次无副作用
+    void maybeShowApiSourceWizard()
   } else {
     if (isFirstPush) isFirstPush = false
     showPactModal()

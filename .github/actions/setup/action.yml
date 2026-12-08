@@ -55,6 +55,10 @@ runs:
       shell: bash
       run: npm run test:download-toggle
 
+    - name: Test api source center
+      shell: bash
+      run: npm run test:api-source
+
     - name: Test media controls
       shell: bash
       run: npm run test:media-controls

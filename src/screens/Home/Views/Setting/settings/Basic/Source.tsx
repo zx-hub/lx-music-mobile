@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { View } from 'react-native'
 
@@ -14,7 +14,16 @@ import Button from '../../components/Button'
 import UserApiEditModal, { type UserApiEditModalType } from './UserApiEditModal'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
+import { getApiSourceMetaList, isApiSourceInitDone } from '@/utils/data'
+import { DEFAULT_MIRRORS } from '@/core/apiSourceCenter/mirrors'
+import { type ApiSourceMeta } from '@/core/apiSourceCenter/types'
+import { showApiSourceModal } from '@/navigation/utils'
 // import { importUserApi, removeUserApi } from '@/core/userApi'
+
+const getMirrorName = (id?: string) => {
+  if (!id) return ''
+  return DEFAULT_MIRRORS.find(mirror => mirror.id == id)?.name ?? id
+}
 
 const apiSourceList = apiSourceInfo.map(api => ({
   id: api.id,
@@ -55,6 +64,7 @@ const Item = ({ id, name, desc, statusLabel, change }: {
 
 export default memo(() => {
   const t = useI18n()
+  const theme = useTheme()
   const list = useMemo(() => apiSourceList.map(s => ({
     // @ts-expect-error
     name: t(`setting_basic_source_${s.id}`) || s.name,
@@ -66,6 +76,25 @@ export default memo(() => {
   const userApiListRaw = useUserApiList()
   const apiStatus = useStatus()
   const apiSourceSetting = useSettingValue('common.apiSource')
+  const [metaMap, setMetaMap] = useState<Record<string, ApiSourceMeta>>({})
+  const [showGuide, setShowGuide] = useState(false)
+
+  // 已装音源的扩展信息（来源镜像等）+ 未配置音源时的引导条
+  useEffect(() => {
+    void getApiSourceMetaList().then(list => {
+      const map: Record<string, ApiSourceMeta> = {}
+      for (const meta of list) map[meta.id] = meta
+      setMetaMap(map)
+    })
+  }, [userApiListRaw.length])
+  useEffect(() => {
+    if (userApiListRaw.length) {
+      setShowGuide(false)
+      return
+    }
+    void isApiSourceInitDone().then(done => { setShowGuide(done) })
+  }, [userApiListRaw.length])
+
   const userApiList = useMemo(() => {
     const getApiStatus = () => {
       let status
@@ -77,18 +106,22 @@ export default memo(() => {
     }
     return userApiListRaw.map(api => {
       const statusLabel = api.id == apiSourceSetting ? `[${getApiStatus()}]` : ''
+      const mirrorName = getMirrorName(metaMap[api.id]?.mirrorUsed)
       return {
         id: api.id,
         name: api.name,
         label: `${api.name}${statusLabel}`,
-        desc: [/^\d/.test(api.version) ? `v${api.version}` : api.version].filter(Boolean).join(', '),
+        desc: [
+          /^\d/.test(api.version) ? `v${api.version}` : api.version,
+          mirrorName ? `${t('api_source_modal_mirror_label')}${mirrorName}` : '',
+        ].filter(Boolean).join(' · '),
         statusLabel,
         // status: apiStatus.status,
         // message: apiStatus.message,
         // disabled: false,
       }
     })
-  }, [userApiListRaw, apiStatus, apiSourceSetting, t])
+  }, [userApiListRaw, apiStatus, apiSourceSetting, metaMap, t])
 
   const modalRef = useRef<UserApiEditModalType>(null)
   const handleShow = () => {
@@ -97,6 +130,14 @@ export default memo(() => {
 
   return (
     <SubTitle title={t('setting_basic_source')}>
+      {
+        showGuide
+          ? <View style={styles.guide}>
+              <Text size={13} color={theme['c-primary']}>{t('api_source_guide_unset')}</Text>
+              <Button onPress={showApiSourceModal}>{t('api_source_guide_go')}</Button>
+            </View>
+          : null
+      }
       <View style={styles.list}>
         {
           list.map(({ id, name }) => <Item name={name} id={id} key={id} change={setApiSourceId} />)
@@ -107,6 +148,7 @@ export default memo(() => {
       </View>
       <View style={styles.btn}>
         <Button onPress={handleShow}>{t('setting_basic_source_user_api_btn')}</Button>
+        <Button onPress={showApiSourceModal}>{t('api_source_modal_title')}</Button>
       </View>
       <UserApiEditModal ref={modalRef} />
     </SubTitle>
@@ -114,6 +156,12 @@ export default memo(() => {
 })
 
 const styles = createStyle({
+  guide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+    gap: 4,
+  },
   list: {
     flexGrow: 0,
     flexShrink: 1,
