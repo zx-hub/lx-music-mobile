@@ -66,7 +66,9 @@ const LrcLine = memo(({ line, lineNum, activeLine, onLayout }: LineProps) => {
   const theme = useTheme()
   const lrcFontSize = useSettingValue('playDetail.vertical.style.lrcFontSize')
   const textAlign = useSettingValue('playDetail.style.align')
-  const size = lrcFontSize / 10
+  const isZoomActiveLrc = useSettingValue('playDetail.isZoomActiveLrc')
+  // 开启「放大当前播放的歌词」后，当前行放大 1.1 倍（与桌面版一致）
+  const size = lrcFontSize / 10 * (isZoomActiveLrc && activeLine == lineNum ? 1.1 : 1)
   const lineHeight = setSpText(size) * 1.3
 
   const colors = useMemo(() => {
