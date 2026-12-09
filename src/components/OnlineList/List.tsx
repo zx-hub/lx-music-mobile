@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
+import { useEffect, useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import { FlatList, type FlatListProps, RefreshControl, View } from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
@@ -13,6 +13,7 @@ import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { handlePlay } from './listAction'
 import { useSettingValue } from '@/store/setting/hook'
+import { isMusicDownloaded } from '@/core/download/downloadList'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfoOnline>
 
@@ -24,6 +25,7 @@ export interface ListProps {
   onShowMenu: (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position) => void
   onMuiltSelectMode: () => void
   onSelectAll: (isAll: boolean) => void
+  onDownload: (musicInfo: LX.Music.MusicInfoOnline, index: number) => void
   onRefresh: () => void
   onLoadMore: () => void
   onPlayList?: (index: number) => void
@@ -48,6 +50,7 @@ const List = forwardRef<ListType, ListProps>(({
   onShowMenu,
   onMuiltSelectMode,
   onSelectAll,
+  onDownload,
   onRefresh,
   onLoadMore,
   onPlayList,
@@ -71,6 +74,15 @@ const List = forwardRef<ListType, ListProps>(({
   const rowInfo = useRef(getRowInfo(rowType))
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
+  // 下载完成后刷新行内「已下载」状态
+  const [, setDownloadedTick] = useState(0)
+  useEffect(() => {
+    const handler = () => { setDownloadedTick(tick => tick + 1) }
+    global.app_event.on('downloadListUpdate', handler)
+    return () => {
+      global.app_event.off('downloadListUpdate', handler)
+    }
+  }, [])
   // const currentListIdRef = useRef('')
   // console.log('render music list')
 
@@ -188,6 +200,8 @@ const List = forwardRef<ListType, ListProps>(({
       onPress={handlePress}
       onLongPress={handleLongPress}
       onShowMenu={onShowMenu}
+      onDownload={onDownload}
+      isDownloaded={isMusicDownloaded(item)}
       selectedList={selectedList}
       rowInfo={rowInfo.current}
       isShowAlbumName={isShowAlbumName}

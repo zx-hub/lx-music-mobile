@@ -60,7 +60,7 @@ const BatchButton = memo(({ label, onPress, danger = false, disabled = false }) 
   )
 })
 
-const DownloadRow = memo(({ item, batchMode, selected, onPlay, onLike, onRemoveRecord, onRemoveFile, onToggleSelect }) => {
+const DownloadRow = memo(({ item, batchMode, selected, onPlay, onAddGroup, onRemoveRecord, onRemoveFile, onToggleSelect }) => {
   const theme = useTheme()
   const sizeText = useMemo(() => {
     if (item.total > 0) return `${sizeFormate(item.downloaded || 0)} / ${sizeFormate(item.total)}`
@@ -71,6 +71,11 @@ const DownloadRow = memo(({ item, batchMode, selected, onPlay, onLike, onRemoveR
   const isCompleted = item.status === 'completed'
   // 分组名（按列表名分目录时才有）放在最前面，一眼能看出这首歌是从哪个列表下的
   const subtitle = [item.group, item.quality, item.statusText || item.status, sizeText].filter(Boolean).join(' · ')
+
+  // 非批量模式下点整行直接播放（下载没完成时不给播）
+  const handlePress = batchMode
+    ? () => { onToggleSelect(item) }
+    : () => { if (isCompleted) onPlay(item).catch(() => {}) }
 
   return (
     <TouchableOpacity
@@ -83,8 +88,8 @@ const DownloadRow = memo(({ item, batchMode, selected, onPlay, onLike, onRemoveR
             : (isCompleted ? theme['c-primary-light-800-alpha-500'] : 'rgba(0,0,0,0.03)'),
         },
       ]}
-      activeOpacity={batchMode ? 0.75 : 1}
-      onPress={batchMode ? () => { onToggleSelect(item) } : undefined}
+      activeOpacity={0.75}
+      onPress={handlePress}
     >
       {batchMode
         ? <Icon
@@ -103,8 +108,7 @@ const DownloadRow = memo(({ item, batchMode, selected, onPlay, onLike, onRemoveR
           ? null
           : (
             <View style={styles.rowActions}>
-              {isCompleted ? <IconAction name="love" onPress={() => { onLike(item).catch(() => {}) }} /> : null}
-              {isCompleted ? <IconAction name="play-outline" onPress={() => { onPlay(item).catch(() => {}) }} /> : null}
+              {isCompleted ? <IconAction name="add_folder" onPress={() => { onAddGroup(item).catch(() => {}) }} /> : null}
               {item.path
                 ? <IconAction
                     name="remove"
@@ -280,15 +284,18 @@ export default () => {
     await playList(LIST_IDS.DOWNLOAD, index)
   }
 
-  // 列表行上的红心：一键加入「我喜欢」
-  const handleLike = async(item) => {
+  // 行上的「添加到分组」：打开分组选择弹窗，可加到「我的收藏」或任意自建分组
+  const handleAddGroup = async(item) => {
     const musicInfo = toLocalMusicInfo(item)
     if (!musicInfo) {
       toast(t('download_not_ready'), 'long')
       return
     }
-    await addListMusics(LIST_IDS.LOVE, [musicInfo], settingState.setting['list.addMusicLocationType'])
-    toast('已添加到「我喜欢」')
+    listMusicMultiAddRef.current?.show({
+      selectedList: [musicInfo],
+      listId: '',
+      isMove: false,
+    })
   }
 
   const handleBatchLike = async() => {
@@ -410,7 +417,7 @@ export default () => {
                     batchMode={batchMode}
                     selected={selectedKeys.includes(item.key)}
                     onPlay={handlePlay}
-                    onLike={handleLike}
+                    onAddGroup={handleAddGroup}
                     onRemoveRecord={handleRemoveRecord}
                     onRemoveFile={handleRemoveFile}
                     onToggleSelect={handleToggleSelect}

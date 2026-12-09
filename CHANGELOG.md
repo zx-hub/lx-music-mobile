@@ -6,6 +6,16 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.7] - 2026-12-09
+
+### 变更
+
+- 「试听列表」更名为「最近播放」（英文 Recently Played）。
+- 「我的列表」更名为「我的分组」（英文 My Groups），分组改为歌单式平铺卡片，车机横屏三列、手机两列，显示分组内歌曲数，支持一键新建分组。
+- 所有在线歌单（榜单、搜索、歌单详情）行内直接展示下载按钮，已下载歌曲显示置灰勾选，点击直接进入音质选择下载。
+- 下载列表去掉每行播放按钮，改为点击整行直接播放；红心按钮改为「添加到分组」。
+- 全局确认/取消按钮文案统一为「确定 / 取消」。
+
 ## [1.9.6] - 2026-12-09
 
 ### 新增

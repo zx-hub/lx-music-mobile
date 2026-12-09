@@ -29,13 +29,15 @@ const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   return info
 }
 
-export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu, selectedList, rowInfo, isShowAlbumName, isShowInterval }: {
+export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu, onDownload, isDownloaded, selectedList, rowInfo, isShowAlbumName, isShowInterval }: {
   item: LX.Music.MusicInfoOnline
   index: number
   showSource?: boolean
   onPress: (item: LX.Music.MusicInfoOnline, index: number) => void
   onLongPress: (item: LX.Music.MusicInfoOnline, index: number) => void
   onShowMenu: (item: LX.Music.MusicInfoOnline, index: number, position: { x: number, y: number, w: number, h: number }) => void
+  onDownload: (item: LX.Music.MusicInfoOnline, index: number) => void
+  isDownloaded: boolean
   selectedList: LX.Music.MusicInfoOnline[]
   rowInfo: RowInfo
   isShowAlbumName: boolean
@@ -76,6 +78,18 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
           ) : null
         }
       </TouchableOpacity>
+      <TouchableOpacity
+        onPress={() => { if (!isDownloaded) onDownload(item, index) }}
+        disabled={isDownloaded}
+        style={styles.downloadButton}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+      >
+        <Icon
+          name={isDownloaded ? 'checkbox-marked' : 'download-2'}
+          style={{ color: isDownloaded ? theme['c-350'] : theme['c-primary-font'] }}
+          size={15}
+        />
+      </TouchableOpacity>
      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
         <Icon name="dots-vertical" style={{ color: theme['c-350'] }} size={12} />
       </TouchableOpacity>
@@ -84,6 +98,7 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
 }, (prevProps, nextProps) => {
   return !!(prevProps.item === nextProps.item &&
     prevProps.index === nextProps.index &&
+    prevProps.isDownloaded === nextProps.isDownloaded &&
     prevProps.isShowAlbumName === nextProps.isShowAlbumName &&
     prevProps.isShowInterval === nextProps.isShowInterval &&
     nextProps.selectedList.includes(nextProps.item) == prevProps.selectedList.includes(nextProps.item)
@@ -165,6 +180,12 @@ const styles = createStyle({
     // paddingTop: 10,
     // paddingBottom: 10,
     // backgroundColor: 'rgba(0,0,0,0.2)',
+    justifyContent: 'center',
+  },
+  downloadButton: {
+    height: '80%',
+    paddingLeft: 8,
+    paddingRight: 4,
     justifyContent: 'center',
   },
 })

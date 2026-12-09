@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import settingState from '@/store/setting/state'
 import MusicList from './MusicList'
 import MyList from './MyList'
@@ -7,17 +7,31 @@ import DrawerLayoutFixed, { type DrawerLayoutFixedType } from '@/components/comm
 import { COMPONENT_IDS } from '@/config/constant'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import type { InitState as CommonState } from '@/store/common/state'
+import commonState from '@/store/common/state'
 
 const MAX_WIDTH = scaleSizeW(400)
 
 export default () => {
   const drawer = useRef<DrawerLayoutFixedType>(null)
   const theme = useTheme()
+  const [isGroups, setIsGroups] = useState(false)
   // const [width, setWidth] = useState(0)
 
   useEffect(() => {
+    // 进入「我的分组」先展示分组卡片墙，选完分组再回到歌曲列表
+    const showGroups = (delay = 0) => {
+      setTimeout(() => {
+        global.app_event.changeLoveListVisible(true)
+      }, delay)
+    }
     const handleFixDrawer = (id: CommonState['navActiveId']) => {
-      if (id == 'nav_love') drawer.current?.fixWidth()
+      const groups = id == 'nav_love'
+      setIsGroups(groups)
+      if (groups) {
+        drawer.current?.fixWidth()
+        // 等抽屉宽度按新配置重排后再打开，否则会被上一次布局顶回关闭状态
+        showGroups(320)
+      }
     }
     const changeVisible = (visible: boolean) => {
       if (visible) {
@@ -33,6 +47,12 @@ export default () => {
 
     global.state_event.on('navActiveIdUpdated', handleFixDrawer)
     global.app_event.on('changeLoveListVisible', changeVisible)
+    // 页面是进入 nav_love 之后才挂载的，挂载时事件早已派发，需要自己补一次
+    if (commonState.navActiveId == 'nav_love') {
+      setIsGroups(true)
+      showGroups(320)
+      showGroups(900)
+    }
 
     // 就放旋转屏幕后的宽度没有更新的问题
     // const changeEvent = onDimensionChange(({ window }) => {
@@ -58,7 +78,7 @@ export default () => {
       visibleNavNames={[COMPONENT_IDS.home]}
       // drawerWidth={width}
       widthPercentage={0.82}
-      widthPercentageMax={MAX_WIDTH}
+      widthPercentageMax={isGroups ? undefined : MAX_WIDTH}
       drawerPosition={settingState.setting['common.drawerLayoutPosition']}
       renderNavigationView={navigationView}
       drawerBackgroundColor={theme['c-content-background']}

@@ -354,7 +354,7 @@ test('bad responses are not retried twice and fail when no other source is avail
     headers: { 'Content-Type': 'text/html' },
     settings: { 'download.isUseOtherSource': true },
   })
-  await assert.rejects(noSwitch.downloadMusicToLocal(song(), selection()), /download_failed/)
+  await assert.rejects(noSwitch.downloadMusicToLocal(song(), selection()), /download_bad_response/)
   assert.equal(noSwitch.downloads.length, 1)
   assert.equal(noSwitch.files.size, 0)
 

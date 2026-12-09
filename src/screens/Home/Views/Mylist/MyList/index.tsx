@@ -37,7 +37,10 @@ export default () => {
   return (
     visible
       ? <>
-          <List onShowMenu={(info, position) => listMenuRef.current?.show(info, position)} />
+          <List
+            onShowMenu={(info, position) => listMenuRef.current?.show(info, position)}
+            onCreate={position => listNameEditRef.current?.showCreate(position)}
+          />
           <ListNameEdit ref={listNameEditRef} />
           <ListMusicSort ref={listMusicSortRef} />
           <DuplicateMusic ref={duplicateMusicRef} />

@@ -86,6 +86,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
         <List
           ref={listRef}
           onShowMenu={showMenu}
+          onDownload={(musicInfo) => { downloadModalRef.current?.show(musicInfo) }}
           onMuiltSelectMode={hancelMultiSelect}
           onSelectAll={isAll => multipleModeBarRef.current?.setIsSelectAll(isAll)}
           onRefresh={onRefresh}

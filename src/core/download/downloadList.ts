@@ -114,8 +114,25 @@ let refreshTimer: ReturnType<typeof setTimeout> | null = null
 let refreshing: Promise<void> | null = null
 let lastSignature = ''
 
+// 已下载索引：歌名 + 歌手 -> 命中集合，供在线列表行内展示「已下载」置灰状态
+const downloadedKeys = new Set<string>()
+const normalizeDownloadKey = (name: string, singer: string) => `${(name || '').trim()}|${(singer || '').trim()}`.toLowerCase()
+
+/**
+ * 判断某首歌是否已经下载过（按「歌名 + 歌手」匹配，忽略大小写与首尾空格）
+ */
+export const isMusicDownloaded = (musicInfo: { name: string, singer?: string }) => {
+  return downloadedKeys.has(normalizeDownloadKey(musicInfo.name, musicInfo.singer ?? ''))
+}
+
+const rebuildDownloadedKeys = (entries: DownloadListEntry[]) => {
+  downloadedKeys.clear()
+  for (const entry of entries) downloadedKeys.add(normalizeDownloadKey(entry.musicInfo.name, entry.musicInfo.singer))
+}
+
 const applyDownloadList = async() => {
   const entries = await buildDownloadEntries()
+  rebuildDownloadedKeys(entries)
   const signature = entries.map(entry => entry.path).join('\n')
   if (signature == lastSignature) return
   lastSignature = signature
