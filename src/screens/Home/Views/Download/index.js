@@ -16,6 +16,8 @@ import { refreshDownloadList, buildDownloadMusicInfo } from '@/core/download/dow
 import { addListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
 import ListMusicMultiAdd from '@/components/MusicMultiAddModal'
+import { useMyList } from '@/store/list/hook'
+import { buildListMembership, getMusicMemberKey } from '@/utils/listMembership'
 
 const ProgressBar = memo(({ progress }) => {
   const theme = useTheme()
@@ -60,7 +62,7 @@ const BatchButton = memo(({ label, onPress, danger = false, disabled = false }) 
   )
 })
 
-const DownloadRow = memo(({ item, batchMode, selected, onPlay, onAddGroup, onRemoveRecord, onRemoveFile, onToggleSelect }) => {
+const DownloadRow = memo(({ item, batchMode, selected, groups, onPlay, onAddGroup, onRemoveRecord, onRemoveFile, onToggleSelect }) => {
   const theme = useTheme()
   const sizeText = useMemo(() => {
     if (item.total > 0) return `${sizeFormate(item.downloaded || 0)} / ${sizeFormate(item.total)}`
@@ -104,6 +106,21 @@ const DownloadRow = memo(({ item, batchMode, selected, onPlay, onAddGroup, onRem
         {isRunning ? <ProgressBar progress={item.progress || 0} /> : null}
       </View>
       {
+        // 已经加进分组里的歌直接把分组名显示出来，不用再点开弹窗确认
+        !batchMode && groups?.length
+          ? (
+            <View style={styles.groupTags}>
+              {groups.slice(0, 2).map(name => (
+                <View key={name} style={{ ...styles.groupTag, backgroundColor: theme['c-primary-light-800-alpha-500'] }}>
+                  <Text size={11} numberOfLines={1} color={theme['c-primary-font']}>{name}</Text>
+                </View>
+              ))}
+              {groups.length > 2 ? <Text size={11} color={theme['c-font-label']}>+{groups.length - 2}</Text> : null}
+            </View>
+            )
+          : null
+      }
+      {
         batchMode
           ? null
           : (
@@ -134,6 +151,8 @@ const ensureStoragePermission = async() => {
 }
 
 const normalizePath = (path = '') => path.replace(/\\/g, '/')
+const EMPTY_GROUPS = []
+const HIDE_LIST_IDS = [LIST_IDS.DEFAULT]
 
 export default () => {
   const t = (key, options) => global.i18n.t(key, options)
@@ -145,6 +164,36 @@ export default () => {
   const [tasks, setTasks] = useState([])
   const [batchMode, setBatchMode] = useState(false)
   const [selectedKeys, setSelectedKeys] = useState([])
+  const [membership, setMembership] = useState(() => new Map())
+
+  // 「最近播放」是自动收歌的临时列表，不参与分组展示，也不出现在加入分组弹窗里
+  const myList = useMyList()
+  const groupListIds = useMemo(() => myList.filter(info => info.id != LIST_IDS.DEFAULT).map(info => info.id).join(','), [myList])
+  const groupLists = useMemo(() => myList.filter(info => info.id != LIST_IDS.DEFAULT), [myList])
+
+  const rebuildMembership = useCallback(async() => {
+    try {
+      const map = await buildListMembership(groupLists)
+      setMembership(map)
+    } catch {
+      setMembership(new Map())
+    }
+  }, [groupLists])
+
+  useEffect(() => {
+    if (navActiveId !== 'nav_download') return
+    rebuildMembership().catch(() => {})
+  }, [navActiveId, groupListIds, rebuildMembership])
+
+  useEffect(() => {
+    const handleListMusicUpdate = () => {
+      if (navActiveId == 'nav_download') rebuildMembership().catch(() => {})
+    }
+    global.app_event.on('myListMusicUpdate', handleListMusicUpdate)
+    return () => {
+      global.app_event.off('myListMusicUpdate', handleListMusicUpdate)
+    }
+  }, [navActiveId, rebuildMembership])
 
   const downloadRoot = useMemo(() => normalizePath(getMusicDownloadDirectoryPath()), [])
 
@@ -197,6 +246,7 @@ export default () => {
       taskId: task.id,
       name: task.musicInfo.name,
       singer: task.musicInfo.singer,
+      memberKey: getMusicMemberKey(task.musicInfo),
       path: task.filePath,
       group: getGroupName(task.filePath),
       status: task.status,
@@ -220,6 +270,7 @@ export default () => {
           // 展示解析后的「歌名 - 歌手」，而不是带后缀的原始文件名
           name: musicInfo.singer ? `${musicInfo.name} - ${musicInfo.singer}` : musicInfo.name,
           singer: musicInfo.singer,
+          memberKey: getMusicMemberKey(musicInfo),
           path: item.path,
           group: getGroupName(item.path),
           status: 'completed',
@@ -242,9 +293,10 @@ export default () => {
   }, [mergedList, selectedKeys])
 
   // 所有操作都按「本地文件条目」处理：下载下来的就是本地歌曲，可直接加进我喜欢/自建列表
+  // 歌名与歌手从文件名解析，避免把列表里展示用的「歌名 - 歌手」当成歌名存进去
   const toLocalMusicInfo = (item) => {
     const fileName = (item.path || '').split(/\/|\\/).at(-1) ?? item.name
-    return buildDownloadMusicInfo(item.path, fileName, item.name, item.singer)
+    return buildDownloadMusicInfo(item.path, fileName)
   }
 
   const handleRefreshPress = () => {
@@ -416,6 +468,7 @@ export default () => {
                     item={item}
                     batchMode={batchMode}
                     selected={selectedKeys.includes(item.key)}
+                    groups={membership.get(item.memberKey) || EMPTY_GROUPS}
                     onPlay={handlePlay}
                     onAddGroup={handleAddGroup}
                     onRemoveRecord={handleRemoveRecord}
@@ -441,7 +494,11 @@ export default () => {
       }
       <ListMusicMultiAdd
         ref={listMusicMultiAddRef}
-        onAdded={() => { setSelectedKeys([]) }}
+        hideListIds={HIDE_LIST_IDS}
+        onAdded={() => {
+          setSelectedKeys([])
+          rebuildMembership().catch(() => {})
+        }}
       />
     </View>
   )
@@ -495,6 +552,19 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
     marginLeft: 8,
+  },
+  groupTags: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 8,
+    maxWidth: 360,
+  },
+  groupTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    marginLeft: 6,
+    maxWidth: 150,
   },
   iconBtn: {
     width: 28,

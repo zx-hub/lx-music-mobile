@@ -121,6 +121,8 @@
   "list_duplicate_tip": "A list with the same name already exists. Do you want to continue creating it?",
   "list_edit_action_tip_add_failed": "Failed to add",
   "list_edit_action_tip_add_success": "Successfully added",
+  "list_music_added": "Added",
+  "list_music_partly_added": "Added {count} songs, the rest already exist",
   "list_edit_action_tip_exist": "This song already exists in this list",
   "list_edit_action_tip_move_failed": "Failed to move",
   "list_edit_action_tip_move_success": "Successfully moved",

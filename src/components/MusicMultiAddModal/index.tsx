@@ -3,12 +3,13 @@ import Modal, { type MusicMultiAddModalType as ModalType, type MusicMultiAddModa
 
 export interface MusicAddModalProps {
   onAdded?: ModalProps['onAdded']
+  hideListIds?: string[]
 }
 export interface MusicMultiAddModalType {
   show: (info: SelectInfo) => void
 }
 
-export default forwardRef<MusicMultiAddModalType, MusicAddModalProps>(({ onAdded }, ref) => {
+export default forwardRef<MusicMultiAddModalType, MusicAddModalProps>(({ onAdded, hideListIds }, ref) => {
   const musicMultiAddModalRef = useRef<ModalType>(null)
   const [visible, setVisible] = useState(false)
 
@@ -26,7 +27,7 @@ export default forwardRef<MusicMultiAddModalType, MusicAddModalProps>(({ onAdded
 
   return (
     visible
-      ? <Modal ref={musicMultiAddModalRef} onAdded={onAdded} />
+      ? <Modal ref={musicMultiAddModalRef} onAdded={onAdded} hideListIds={hideListIds} />
       : null
   )
 })

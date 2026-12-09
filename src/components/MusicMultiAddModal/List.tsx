@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 
 import Text from '@/components/common/Text'
 import { useMyList } from '@/store/list/hook'
+import { getMusicMemberKey, getListIdsContainMusic } from '@/utils/listMembership'
 import ListItem, { styles as listStyles } from './ListItem'
 import CreateUserList from '../MusicAddModal/CreateUserList'
 import { useWindowSize } from '@/utils/hooks'
@@ -48,12 +49,14 @@ const EditListItem = ({ itemWidth }: {
   )
 }
 
-export default ({ listId, onPress }: {
+export default ({ listId, hideListIds, selectedList = [], onPress }: {
   listId: string
+  hideListIds?: string[]
+  selectedList?: LX.Music.MusicInfo[]
   onPress: (listInfo: LX.List.MyListInfo) => void
 }) => {
   const windowSize = useWindowSize()
-  const allList = useMyList().filter(l => l.id != listId)
+  const allList = useMyList().filter(l => l.id != listId && !hideListIds?.includes(l.id))
   const itemWidth = useMemo(() => {
     let w = Math.floor(windowSize.width * 0.9 - PADDING)
     let n = Math.floor(w / MIN_WIDTH)
@@ -61,10 +64,29 @@ export default ({ listId, onPress }: {
     return Math.floor((w - 1) / n)
   }, [windowSize])
 
+  const [addedIds, setAddedIds] = useState<Record<string, boolean>>({})
+  const selectedKeysStr = useMemo(() => selectedList.map(music => getMusicMemberKey(music)).join(','), [selectedList])
+  const listIdStr = allList.map(list => list.id).join(',')
+
+  // 分组里已经有这首（这些）歌时按钮置灰并标注「已添加」，减少重复点
+  useEffect(() => {
+    let cancelled = false
+    const keys = new Set(selectedKeysStr ? selectedKeysStr.split(',') : [])
+    if (!keys.size) {
+      setAddedIds({})
+      return
+    }
+    void getListIdsContainMusic(allList, keys).then(ids => {
+      if (!cancelled) setAddedIds(ids)
+    })
+    return () => { cancelled = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listIdStr, selectedKeysStr])
+
   return (
     <ScrollView style={{ flexGrow: 0 }}>
       <View style={{ ...styles.list }} onStartShouldSetResponder={() => true}>
-        { allList.map(info => <ListItem key={info.id} listInfo={info} onPress={onPress} width={itemWidth} />) }
+        { allList.map(info => <ListItem key={info.id} listInfo={info} onPress={onPress} width={itemWidth} added={!!addedIds[info.id]} />) }
         <EditListItem itemWidth={itemWidth} />
       </View>
     </ScrollView>

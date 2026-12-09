@@ -6,6 +6,15 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.8] - 2026-12-09
+
+### 变更
+
+- 下载列表的歌曲行显示已加入的分组名（最多展示两个，多余的显示 +N）。
+- 「加入分组」弹窗里已在目标分组的按钮置灰并标注「已添加」，重复添加会提示「该列表已经有这首歌啦」而不是静默重复写入。
+- 「加入分组」弹窗不再列出「最近播放」（自动收歌的临时列表）。
+- 下载歌曲加入分组时按文件名解析歌名与歌手，不再把「歌名 - 歌手」整串当成歌名存进去。
+
 ## [1.9.7] - 2026-12-09
 
 ### 变更

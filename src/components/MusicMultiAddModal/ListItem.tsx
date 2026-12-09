@@ -4,13 +4,16 @@ import Text from '@/components/common/Text'
 import { BorderWidths } from '@/theme'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
+import { useI18n } from '@/lang'
 
-export default ({ listInfo, onPress, width }: {
+export default ({ listInfo, onPress, width, added }: {
   listInfo: LX.List.MyListInfo
   onPress: (listInfo: LX.List.MyListInfo) => void
   width: number
+  added?: boolean
 }) => {
   const theme = useTheme()
+  const t = useI18n()
 
   const handlePress = () => {
     onPress(listInfo)
@@ -19,10 +22,17 @@ export default ({ listInfo, onPress, width }: {
   return (
     <View style={{ ...styles.listItem, width }}>
       <Button
-        style={{ ...styles.button, backgroundColor: theme['c-button-background'], borderColor: theme['c-primary-light-200-alpha-700'] }}
+        style={{
+          ...styles.button,
+          backgroundColor: theme['c-button-background'],
+          borderColor: theme['c-primary-light-200-alpha-700'],
+          opacity: added ? 0.5 : 1,
+        }}
         onPress={handlePress}
       >
-        <Text numberOfLines={1} size={14} color={theme['c-button-font']}>{listInfo.name}</Text>
+        <Text numberOfLines={1} size={14} color={theme['c-button-font']}>
+          {added ? `${listInfo.name}（${t('list_music_added')}）` : listInfo.name}
+        </Text>
       </Button>
     </View>
   )
