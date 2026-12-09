@@ -6,6 +6,20 @@ Project versioning adheres to [Semantic Versioning](http://semver.org/).
 Commit convention is based on [Conventional Commits](http://conventionalcommits.org).
 Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [1.9.6] - 2026-12-09
+
+### 新增
+
+- 下载列表支持批量管理：全选/完成、批量加入我喜欢、加入列表、删除记录、删除文件。
+- 下载列表每行新增红心按钮，一键加入「我喜欢」。
+- 下载列表副标题显示所属分组（开启「按列表名保存到子目录」后生效）。
+
+### 修复
+
+- 下载遇到 HTTP 错误时不再直接失败：先同源刷新直链重试，再换平台音源重试，均失败才报错。
+- 下载失败提示补充真实 HTTP 状态码，并标注是否已重试过。
+- 写盘失败（0 字节但状态码正常）判定为目录问题，不再无意义重试。
+
 ## [1.9.5](https://github.com/Pride-lee/lx-music-mobile/compare/v1.9.2...v1.9.5) - 2026-11-13
 
 ### 标准版
