@@ -222,7 +222,10 @@ const ensureAndroidStorageForPublicDownload = async() => {
   throw new Error(global.i18n.t('download_permission_blocked_message'))
 }
 
-const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selection: DownloadSelection, settings: LX.AppSetting, listId?: string | null, isRetried = false) => {
+/**
+ * @param retryStage 0=首次尝试，1=已同源刷新链接，2=已换平台音源
+ */
+const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selection: DownloadSelection, settings: LX.AppSetting, listId?: string | null, retryStage = 0) => {
   await ensureAndroidStorageForPublicDownload()
 
   const taskId = getDownloadTaskKey(musicInfo)
@@ -328,7 +331,7 @@ const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selec
     }
     assertActive()
     // 失败分三类，处理方式完全不同：
-    // 1) HTTP 错误码（403/410/404…）＝ 音源给的链接是死链，换源能救
+    // 1) HTTP 错误码（403/410/404…）＝ 音源给的链接失效，刷新链接或换源都可能救回来
     // 2) 200 但一个字节都没写 ＝ 落盘失败（目录权限/空间），换源没用
     // 3) 200 写了内容但不是音频 ＝ 拦截页/错误 JSON，也算取链失败
     const isHttpError = result != null && (result.statusCode < 200 || result.statusCode >= 300)
@@ -344,24 +347,54 @@ const runDownloadMusicToLocal = async(musicInfo: LX.Music.MusicInfoOnline, selec
         statusCode: result?.statusCode,
         bytesWritten: result?.bytesWritten,
         invalidResponse,
+        retryStage,
       })
-      if (!isWriteFailed && !isRetried && settings['download.isUseOtherSource']) {
+      // 落盘失败（权限/空间）换源没有意义，直接报错，避免无意义的重复请求
+      if (isWriteFailed) throw new Error(global.i18n.t('download_write_failed', { path: savePath }))
+
+      const cleanupBadTarget = async() => {
+        await removeMusicDownloadTarget(savePath).catch(() => {})
+        // 先释放占位，否则重下会误判为并发占用而多出 " (1)" 后缀
+        reservedPaths.delete(savePath)
+      }
+
+      // 第 1 级重试：同一个音源重新取一次链。
+      // 403/410 多数是签名过期或 CDN 拒绝，而重取会拿到一条新地址，比直接换平台命中率高
+      if (retryStage === 0) {
+        updateTaskState(taskId, { statusText: global.i18n.t('download_refresh_link_retry') })
+        const refreshed = await resolveDownloadSelection(musicInfo, quality).catch((err: unknown) => {
+          console.warn('download refresh link failed', err)
+          return null
+        })
+        assertActive()
+        if (refreshed?.url && refreshed.url !== url) {
+          console.log('download refresh link ok:', musicInfo.name)
+          await cleanupBadTarget()
+          return await runDownloadMusicToLocal(musicInfo, refreshed, settings, listId, 1)
+        }
+      }
+
+      // 第 2 级重试：换到其它平台音源
+      if (retryStage <= 1 && settings['download.isUseOtherSource']) {
         const switched = await resolveFromOtherSource(musicInfo, quality).catch((err: unknown) => {
           console.warn('download toggle source failed', err)
           return null
         })
         assertActive()
         if (switched) {
+          updateTaskState(taskId, { statusText: global.i18n.t('download_toggle_source_retry', { source: switched.resolvedSource }) })
           console.log('download toggle source:', switched.resolvedSource, musicInfo.name)
-          await removeMusicDownloadTarget(savePath).catch(() => {})
-          // 先释放本次占位，否则重下会误判为并发占用而多出 " (1)" 后缀
-          reservedPaths.delete(savePath)
-          return await runDownloadMusicToLocal(musicInfo, switched, settings, listId, true)
+          await cleanupBadTarget()
+          return await runDownloadMusicToLocal(musicInfo, switched, settings, listId, 2)
         }
       }
-      // 之前一律抛 download_failed，用户和日志都看不出真正原因
-      if (isWriteFailed) throw new Error(global.i18n.t('download_write_failed', { path: savePath }))
-      if (isHttpError) throw new Error(global.i18n.t('download_http_failed', { code: String(result!.statusCode) }))
+
+      if (isHttpError) {
+        throw new Error(global.i18n.t(
+          retryStage > 0 ? 'download_http_failed_after_retry' : 'download_http_failed',
+          { code: String(result!.statusCode) },
+        ))
+      }
       throw new Error(global.i18n.t('download_bad_response'))
     }
 

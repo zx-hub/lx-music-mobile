@@ -1,8 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
 import { confirmDialog, createStyle, toast, checkStoragePermissions, requestStoragePermission } from '@/utils/tools'
-import { readMusicDownloadDirectory, removeMusicDownloadTarget } from '@/utils/fs'
+import { getMusicDownloadDirectoryPath, readMusicDownloadDirectory, removeMusicDownloadTarget } from '@/utils/fs'
 import { useTheme } from '@/store/theme/hook'
 import { Icon } from '@/components/common/Icon'
 import { useNavActiveId } from '@/store/common/hook'
@@ -13,6 +13,9 @@ import { playList } from '@/core/player/player'
 import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import { refreshDownloadList, buildDownloadMusicInfo } from '@/core/download/downloadList'
+import { addListMusics } from '@/core/list'
+import settingState from '@/store/setting/state'
+import ListMusicMultiAdd from '@/components/MusicMultiAddModal'
 
 const ProgressBar = memo(({ progress }) => {
   const theme = useTheme()
@@ -37,7 +40,27 @@ const IconAction = memo(({ name, onPress, onLongPress, danger = false }) => {
   )
 })
 
-const DownloadRow = memo(({ item, onPlay, onRemoveRecord, onRemoveFile }) => {
+const BatchButton = memo(({ label, onPress, danger = false, disabled = false }) => {
+  const theme = useTheme()
+  return (
+    <TouchableOpacity
+      style={[
+        styles.batchBtn,
+        {
+          backgroundColor: danger ? theme['c-primary-background-hover'] : theme['c-button-background'],
+          opacity: disabled ? 0.45 : 1,
+        },
+      ]}
+      disabled={disabled}
+      onPress={onPress}
+      activeOpacity={0.75}
+    >
+      <Text size={12} color={danger ? theme['c-font'] : theme['c-button-font']}>{label}</Text>
+    </TouchableOpacity>
+  )
+})
+
+const DownloadRow = memo(({ item, batchMode, selected, onPlay, onLike, onRemoveRecord, onRemoveFile, onToggleSelect }) => {
   const theme = useTheme()
   const sizeText = useMemo(() => {
     if (item.total > 0) return `${sizeFormate(item.downloaded || 0)} / ${sizeFormate(item.total)}`
@@ -46,34 +69,54 @@ const DownloadRow = memo(({ item, onPlay, onRemoveRecord, onRemoveFile }) => {
   }, [item.downloaded, item.size, item.total])
   const isRunning = item.status === 'run' || item.status === 'waiting'
   const isCompleted = item.status === 'completed'
-  const subtitle = [item.quality, item.statusText || item.status, sizeText].filter(Boolean).join(' · ')
+  // 分组名（按列表名分目录时才有）放在最前面，一眼能看出这首歌是从哪个列表下的
+  const subtitle = [item.group, item.quality, item.statusText || item.status, sizeText].filter(Boolean).join(' · ')
 
   return (
-    <View style={[
-      styles.row,
-      {
-        borderColor: theme['c-border-background'],
-        backgroundColor: isCompleted ? theme['c-primary-light-800-alpha-500'] : 'rgba(0,0,0,0.03)',
-      },
-    ]}>
-      <Icon name="music" size={16} color={isCompleted ? theme['c-primary-font-active'] : theme['c-primary-font']} />
+    <TouchableOpacity
+      style={[
+        styles.row,
+        {
+          borderColor: selected ? theme['c-primary'] : theme['c-border-background'],
+          backgroundColor: selected
+            ? theme['c-primary-light-800-alpha-500']
+            : (isCompleted ? theme['c-primary-light-800-alpha-500'] : 'rgba(0,0,0,0.03)'),
+        },
+      ]}
+      activeOpacity={batchMode ? 0.75 : 1}
+      onPress={batchMode ? () => { onToggleSelect(item) } : undefined}
+    >
+      {batchMode
+        ? <Icon
+            name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'}
+            size={18}
+            color={selected ? theme['c-primary-font-active'] : theme['c-font-label']}
+          />
+        : <Icon name="music" size={16} color={isCompleted ? theme['c-primary-font-active'] : theme['c-primary-font']} />}
       <View style={styles.rowCenter}>
         <Text numberOfLines={1}>{item.name}</Text>
         <Text size={11} color={theme['c-font-label']} numberOfLines={1}>{subtitle}</Text>
         {isRunning ? <ProgressBar progress={item.progress || 0} /> : null}
       </View>
-      <View style={styles.rowActions}>
-        {isCompleted ? <IconAction name="play-outline" onPress={() => { onPlay(item).catch(() => {}) }} /> : null}
-        {item.path
-          ? <IconAction
-              name="remove"
-              danger
-              onPress={() => { onRemoveRecord(item).catch(() => {}) }}
-              onLongPress={() => { onRemoveFile(item).catch(() => {}) }}
-            />
-          : null}
-      </View>
-    </View>
+      {
+        batchMode
+          ? null
+          : (
+            <View style={styles.rowActions}>
+              {isCompleted ? <IconAction name="love" onPress={() => { onLike(item).catch(() => {}) }} /> : null}
+              {isCompleted ? <IconAction name="play-outline" onPress={() => { onPlay(item).catch(() => {}) }} /> : null}
+              {item.path
+                ? <IconAction
+                    name="remove"
+                    danger
+                    onPress={() => { onRemoveRecord(item).catch(() => {}) }}
+                    onLongPress={() => { onRemoveFile(item).catch(() => {}) }}
+                  />
+                : null}
+            </View>
+            )
+      }
+    </TouchableOpacity>
   )
 })
 
@@ -86,13 +129,29 @@ const ensureStoragePermission = async() => {
   await requestStoragePermission()
 }
 
+const normalizePath = (path = '') => path.replace(/\\/g, '/')
+
 export default () => {
   const t = (key, options) => global.i18n.t(key, options)
   const theme = useTheme()
   const navActiveId = useNavActiveId()
+  const listMusicMultiAddRef = useRef(null)
   const [isLoading, setLoading] = useState(false)
   const [files, setFiles] = useState([])
   const [tasks, setTasks] = useState([])
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedKeys, setSelectedKeys] = useState([])
+
+  const downloadRoot = useMemo(() => normalizePath(getMusicDownloadDirectoryPath()), [])
+
+  // 文件放在列表子目录里时，第一层目录名就是「分组」（即当初下载时所在列表名）
+  const getGroupName = useCallback((path) => {
+    const normalized = normalizePath(path)
+    if (!normalized.startsWith(`${downloadRoot}/`)) return ''
+    const rel = normalized.slice(downloadRoot.length + 1)
+    const index = rel.indexOf('/')
+    return index > 0 ? rel.slice(0, index) : ''
+  }, [downloadRoot])
 
   const refresh = useCallback(async(showLoading = false) => {
     if (showLoading) setLoading(true)
@@ -133,7 +192,9 @@ export default () => {
       key: `task:${task.id}`,
       taskId: task.id,
       name: task.musicInfo.name,
+      singer: task.musicInfo.singer,
       path: task.filePath,
+      group: getGroupName(task.filePath),
       status: task.status,
       statusText: task.errorMessage || task.statusText,
       progress: task.progress,
@@ -142,9 +203,9 @@ export default () => {
       quality: task.quality,
       size: task.total || null,
     }))
-    const taskPaths = new Set(taskItems.map(item => item.path).filter(Boolean))
+    const taskPaths = new Set(taskItems.map(item => normalizePath(item.path)).filter(Boolean))
     const fileItems = files
-      .filter(item => !taskPaths.has(item.path))
+      .filter(item => !taskPaths.has(normalizePath(item.path)))
       .map(item => {
         // 目录里可能混有封面、歌词等非音频文件，解析不出音乐信息的直接跳过
         const musicInfo = buildDownloadMusicInfo(item.path, item.name)
@@ -154,7 +215,9 @@ export default () => {
           taskId: null,
           // 展示解析后的「歌名 - 歌手」，而不是带后缀的原始文件名
           name: musicInfo.singer ? `${musicInfo.name} - ${musicInfo.singer}` : musicInfo.name,
+          singer: musicInfo.singer,
           path: item.path,
+          group: getGroupName(item.path),
           status: 'completed',
           statusText: '已下载',
           progress: 1,
@@ -166,7 +229,19 @@ export default () => {
       })
       .filter(Boolean)
     return [...taskItems, ...fileItems]
-  }, [files, tasks])
+  }, [files, tasks, getGroupName])
+
+  // 批量选中项在列表刷新后可能已不存在，过滤掉避免误删
+  const selectedItems = useMemo(() => {
+    const map = new Map(mergedList.map(item => [item.key, item]))
+    return selectedKeys.map(key => map.get(key)).filter(Boolean)
+  }, [mergedList, selectedKeys])
+
+  // 所有操作都按「本地文件条目」处理：下载下来的就是本地歌曲，可直接加进我喜欢/自建列表
+  const toLocalMusicInfo = (item) => {
+    const fileName = (item.path || '').split(/\/|\\/).at(-1) ?? item.name
+    return buildDownloadMusicInfo(item.path, fileName, item.name, item.singer)
+  }
 
   const handleRefreshPress = () => {
     refresh(false)
@@ -174,6 +249,21 @@ export default () => {
         toast(t('download_refreshed'))
       })
       .catch(() => {})
+  }
+
+  const handleToggleBatchMode = () => {
+    setBatchMode(prev => {
+      if (prev) setSelectedKeys([])
+      return !prev
+    })
+  }
+
+  const handleToggleSelect = (item) => {
+    setSelectedKeys(prev => prev.includes(item.key) ? prev.filter(key => key !== item.key) : [...prev, item.key])
+  }
+
+  const handleSelectAll = () => {
+    setSelectedKeys(prev => prev.length === mergedList.length ? [] : mergedList.map(item => item.key))
   }
 
   const handlePlay = async(item) => {
@@ -188,6 +278,35 @@ export default () => {
       return
     }
     await playList(LIST_IDS.DOWNLOAD, index)
+  }
+
+  // 列表行上的红心：一键加入「我喜欢」
+  const handleLike = async(item) => {
+    const musicInfo = toLocalMusicInfo(item)
+    if (!musicInfo) {
+      toast(t('download_not_ready'), 'long')
+      return
+    }
+    await addListMusics(LIST_IDS.LOVE, [musicInfo], settingState.setting['list.addMusicLocationType'])
+    toast('已添加到「我喜欢」')
+  }
+
+  const handleBatchLike = async() => {
+    const musicInfos = selectedItems.map(toLocalMusicInfo).filter(Boolean)
+    if (!musicInfos.length) return
+    await addListMusics(LIST_IDS.LOVE, musicInfos, settingState.setting['list.addMusicLocationType'])
+    toast(`已添加 ${musicInfos.length} 首到「我喜欢」`)
+    setSelectedKeys([])
+  }
+
+  const handleBatchAddToList = () => {
+    const musicInfos = selectedItems.map(toLocalMusicInfo).filter(Boolean)
+    if (!musicInfos.length) return
+    listMusicMultiAddRef.current?.show({
+      selectedList: musicInfos,
+      listId: '',
+      isMove: false,
+    })
   }
 
   const handleRemoveRecord = async(item) => {
@@ -219,16 +338,62 @@ export default () => {
     await refresh(false)
   }
 
+  const handleBatchRemove = async(removeFiles) => {
+    const items = selectedItems.filter(item => removeFiles ? item.path : item.taskId)
+    if (!items.length) {
+      toast(removeFiles ? '选中的条目没有文件' : '选中的条目没有下载记录', 'long')
+      return
+    }
+    if (!await confirmDialog({
+      title: removeFiles ? '批量删除下载文件' : '批量删除下载记录',
+      message: removeFiles
+        ? `确定删除选中的 ${items.length} 个文件吗？删除后无法恢复。`
+        : `确定删除选中的 ${items.length} 条下载记录吗？文件会保留。`,
+    })) return
+    let removed = 0
+    for (const item of items) {
+      try {
+        if (item.taskId) await removeDownloadTask(item.taskId, removeFiles)
+        else if (removeFiles) await removeMusicDownloadTarget(item.path)
+        removed++
+      } catch (err) {
+        console.warn('batch remove failed', err)
+      }
+    }
+    if (!removeFiles) global.app_event.downloadListUpdate()
+    setSelectedKeys([])
+    await refresh(false)
+    toast(`已处理 ${removed} 项`)
+  }
+
+  const allSelected = mergedList.length > 0 && selectedKeys.length === mergedList.length
+
   return (
     <View style={styles.container}>
       <View style={[
         styles.header,
         { borderBottomColor: theme['c-border-background'] },
       ]}>
-        <Text style={styles.title} size={17}>{t('nav_download')}</Text>
-        <TouchableOpacity style={styles.refreshBtn} onPress={handleRefreshPress} activeOpacity={0.75}>
-          <Text size={12}>{t('download_refresh')}</Text>
-        </TouchableOpacity>
+        <Text style={styles.title} size={17}>{batchMode ? `已选 ${selectedItems.length} 项` : t('nav_download')}</Text>
+        <View style={styles.headerActions}>
+          {batchMode
+            ? (
+              <TouchableOpacity style={styles.refreshBtn} onPress={handleSelectAll} activeOpacity={0.75}>
+                <Text size={12}>{allSelected ? '取消全选' : '全选'}</Text>
+              </TouchableOpacity>
+              )
+            : null}
+          <TouchableOpacity style={styles.refreshBtn} onPress={handleToggleBatchMode} activeOpacity={0.75}>
+            <Text size={12}>{batchMode ? '完成' : '批量管理'}</Text>
+          </TouchableOpacity>
+          {batchMode
+            ? null
+            : (
+              <TouchableOpacity style={styles.refreshBtn} onPress={handleRefreshPress} activeOpacity={0.75}>
+                <Text size={12}>{t('download_refresh')}</Text>
+              </TouchableOpacity>
+              )}
+        </View>
       </View>
       {
         isLoading
@@ -242,15 +407,35 @@ export default () => {
                 renderItem={({ item }) => (
                   <DownloadRow
                     item={item}
+                    batchMode={batchMode}
+                    selected={selectedKeys.includes(item.key)}
                     onPlay={handlePlay}
+                    onLike={handleLike}
                     onRemoveRecord={handleRemoveRecord}
                     onRemoveFile={handleRemoveFile}
+                    onToggleSelect={handleToggleSelect}
                   />
                 )}
               />
               )
-            : <Text style={styles.tip} color={theme['c-font-label']}>{t('download_empty')}</Text>
+            : <Text style={styles.tip} color={theme?.['c-font-label']}>{t('download_empty')}</Text>
       }
+      {
+        batchMode
+          ? (
+            <View style={[styles.batchBar, { borderTopColor: theme['c-border-background'], backgroundColor: theme['c-content-background'] }]}>
+              <BatchButton label="加入我喜欢" onPress={() => { handleBatchLike().catch(() => {}) }} disabled={!selectedItems.length} />
+              <BatchButton label="加入列表" onPress={handleBatchAddToList} disabled={!selectedItems.length} />
+              <BatchButton label="删除记录" onPress={() => { handleBatchRemove(false).catch(() => {}) }} disabled={!selectedItems.length} />
+              <BatchButton label="删除文件" danger onPress={() => { handleBatchRemove(true).catch(() => {}) }} disabled={!selectedItems.length} />
+            </View>
+            )
+          : null
+      }
+      <ListMusicMultiAdd
+        ref={listMusicMultiAddRef}
+        onAdded={() => { setSelectedKeys([]) }}
+      />
     </View>
   )
 }
@@ -267,6 +452,10 @@ const styles = createStyle({
     paddingTop: 8,
     paddingBottom: 10,
     paddingHorizontal: 14,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   title: {
     fontWeight: '700',
@@ -307,6 +496,22 @@ const styles = createStyle({
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 6,
+  },
+  batchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: BorderWidths.normal,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  batchBtn: {
+    flex: 1,
+    marginHorizontal: 4,
+    paddingVertical: 9,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   progressTrack: {
     height: 4,
