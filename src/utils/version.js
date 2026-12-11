@@ -1,4 +1,5 @@
 import { checkUrl, httpGet } from '@/utils/request'
+import { compareVer } from '@/utils'
 import { name } from '../../package.json'
 import { downloadFile, hash, removeMusicDownloadTarget, temporaryDirectoryPath } from '@/utils/fs'
 import { APP_PACKAGE_NAME, getSupportedAbis, installApk } from '@/utils/nativeModules/utils'
@@ -44,12 +45,12 @@ const abis = [
 
 const getVersionAddresses = () => {
   const { updateBranch } = getUpdateChannel()
-  // fork：raw.githubusercontent.com 在国内车机网络下经常超时，把 jsdelivr 镜像放前面，raw 兜底
+  // fork：raw 不缓存清单，放第一位；jsdelivr 这类分支 CDN 会把旧 version.json 缓存十几小时，只作兜底
   return [
+    [`https://raw.githubusercontent.com/${FORK_OWNER}/${FORK_REPO}/${updateBranch}/publish/version.json`, 'direct'],
     [`https://cdn.jsdelivr.net/gh/${FORK_OWNER}/${FORK_REPO}@${updateBranch}/publish/version.json`, 'direct'],
     [`https://fastly.jsdelivr.net/gh/${FORK_OWNER}/${FORK_REPO}@${updateBranch}/publish/version.json`, 'direct'],
     [`https://gcore.jsdelivr.net/gh/${FORK_OWNER}/${FORK_REPO}@${updateBranch}/publish/version.json`, 'direct'],
-    [`https://raw.githubusercontent.com/${FORK_OWNER}/${FORK_REPO}/${updateBranch}/publish/version.json`, 'direct'],
   ]
 }
 
@@ -77,6 +78,9 @@ const request = async(url, retryNum = 0) => {
 const getDirectInfo = async(url) => {
   const info = await request(url)
   if (info.version == null) throw new Error('failed')
+  // CDN 缓存可能把半年前的清单吐回来，版本比装机版本还旧就当作脏数据，换下一个源
+  const appVer = process.versions.app
+  if (appVer && compareVer(String(appVer), String(info.version)) > 0) throw new Error('stale version manifest')
   const { releaseSuffix } = getUpdateChannel()
   if (releaseSuffix) {
     const tag = `v${info.version}${releaseSuffix}`
