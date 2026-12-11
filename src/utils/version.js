@@ -44,11 +44,12 @@ const abis = [
 
 const getVersionAddresses = () => {
   const { updateBranch } = getUpdateChannel()
+  // fork：raw.githubusercontent.com 在国内车机网络下经常超时，把 jsdelivr 镜像放前面，raw 兜底
   return [
-    [`https://raw.githubusercontent.com/${FORK_OWNER}/${FORK_REPO}/${updateBranch}/publish/version.json`, 'direct'],
     [`https://cdn.jsdelivr.net/gh/${FORK_OWNER}/${FORK_REPO}@${updateBranch}/publish/version.json`, 'direct'],
     [`https://fastly.jsdelivr.net/gh/${FORK_OWNER}/${FORK_REPO}@${updateBranch}/publish/version.json`, 'direct'],
     [`https://gcore.jsdelivr.net/gh/${FORK_OWNER}/${FORK_REPO}@${updateBranch}/publish/version.json`, 'direct'],
+    [`https://raw.githubusercontent.com/${FORK_OWNER}/${FORK_REPO}/${updateBranch}/publish/version.json`, 'direct'],
   ]
 }
 
@@ -56,7 +57,7 @@ const getVersionAddresses = () => {
 const request = async(url, retryNum = 0) => {
   return new Promise((resolve, reject) => {
     httpGet(url, {
-      timeout: 10000,
+      timeout: 6000,
     }, (err, resp, body) => {
       if (err || resp.statusCode != 200) {
         const error = err || Object.assign(new Error(resp.statusMessage || resp.statusCode), { statusCode: resp.statusCode })
@@ -64,7 +65,8 @@ const request = async(url, retryNum = 0) => {
           reject(error)
           return
         }
-        ++retryNum >= 3
+        // 单个镜像最多重试 1 次，避免网络差时「检查中」卡太久
+        ++retryNum >= 2
           ? reject(error)
           : request(url, retryNum).then(resolve).catch(reject)
       } else resolve(body)

@@ -18,10 +18,13 @@ const VersionItem = ({ version, desc }: VersionInfo) => {
   return (
     <View style={styles.versionItem}>
       <Text style={styles.label}>v{version}</Text>
-      <Text selectable style={styles.desc}>{desc}</Text>
+      <Text selectable style={styles.desc}>{stripMarkdownTitle(desc)}</Text>
     </View>
   )
 }
+
+// 版本清单里的 ### 标题在纯文本里没有意义，直接去掉标记
+const stripMarkdownTitle = (text: string) => text.replace(/^#{1,6}\s*/gm, '')
 
 const Content = memo(({ title, newVersionInfo }: {
   title: string
@@ -44,7 +47,7 @@ const Content = memo(({ title, newVersionInfo }: {
   return (
     <View style={styles.main}>
       <Text style={styles.title}>{title}</Text>
-      <ScrollView style={styles.content} keyboardShouldPersistTaps={'always'}>
+      <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps={'always'}>
         {
           hasLatestVer
             ? <Text style={styles.label}>{t('version_label_latest_ver')}{latestVer}</Text>
@@ -57,7 +60,7 @@ const Content = memo(({ title, newVersionInfo }: {
                 <View>
                   <Text style={styles.label}>{t('version_label_change_log')}</Text>
                   <View style={{ paddingLeft: 10, marginTop: 5 }}>
-                    <Text selectable style={styles.desc}>{newVersionInfo.desc}</Text>
+                    <Text selectable style={styles.desc}>{stripMarkdownTitle(newVersionInfo.desc)}</Text>
                   </View>
                 </View>
               )
@@ -232,6 +235,9 @@ const styles = createStyle({
   },
   content: {
     flexGrow: 0,
+  },
+  scrollContent: {
+    paddingBottom: 10,
   },
   title: {
     fontSize: 18,
