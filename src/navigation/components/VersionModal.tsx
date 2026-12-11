@@ -29,6 +29,9 @@ const Content = memo(({ title, newVersionInfo }: {
 }) => {
   const t = useI18n()
 
+  const latestVer = newVersionInfo?.version
+  const hasLatestVer = !!latestVer && latestVer != '0.0.0'
+
   const history = useMemo(() => {
     if (!newVersionInfo?.history) return []
     let arr = []
@@ -42,7 +45,11 @@ const Content = memo(({ title, newVersionInfo }: {
     <View style={styles.main}>
       <Text style={styles.title}>{title}</Text>
       <ScrollView style={styles.content} keyboardShouldPersistTaps={'always'}>
-        <Text style={styles.label}>{t('version_label_latest_ver')}{newVersionInfo?.version}</Text>
+        {
+          hasLatestVer
+            ? <Text style={styles.label}>{t('version_label_latest_ver')}{latestVer}</Text>
+            : null
+        }
         <Text style={styles.label}>{t('version_label_current_ver')}{currentVer}</Text>
         {
           newVersionInfo?.desc
@@ -159,7 +166,8 @@ const VersionModal = ({ componentId }: { componentId: string }) => {
     hideModal(componentId)
   }
   const handleIgnore = () => {
-    setIgnoreVersion(ignoreVersion != versionInfo.newVersion!.version ? versionInfo.newVersion!.version : null)
+    if (!versionInfo.newVersion) return
+    setIgnoreVersion(ignoreVersion != versionInfo.newVersion.version ? versionInfo.newVersion.version : null)
     // handleCancel()
   }
 

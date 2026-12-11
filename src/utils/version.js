@@ -6,7 +6,7 @@ import { APP_PROVIDER_NAME } from '@/config/constant'
 import releaseChannels from '../../release-channels.json'
 
 // fork：检查更新只看自己的仓库；GitHub 仓库 slug 仍保持 package.json 的 name（lx-music-mobile）
-const FORK_OWNER = 'Pride-lee'
+const FORK_OWNER = 'zx-hub'
 const FORK_REPO = name
 const releaseAssets = new Map()
 

@@ -23,6 +23,9 @@ export default memo(() => {
     // setVersionInfo({ showModal: true })
     showModal()
   }
+  // 拿不到版本清单时不显示「最新版本」，避免 0.0.0 / undefined 与当前版本打架
+  const latestVer = versionInfo.newVersion?.version
+  const hasLatestVer = !!latestVer && latestVer != '0.0.0'
 
   useEffect(() => {
     if (versionInfo.isLatest) {
@@ -67,7 +70,11 @@ export default memo(() => {
     <Section title={t('setting_version')}>
       <SubTitle title={title}>
         <View style={styles.desc}>
-          <Text size={14}>{t('version_label_latest_ver')}{versionInfo.newVersion?.version}</Text>
+          {
+            hasLatestVer
+              ? <Text size={14}>{t('version_label_latest_ver')}{latestVer}</Text>
+              : null
+          }
           <Text size={14}>{t('version_label_current_ver')}{currentVer}</Text>
           {
             tip ? <Text size={14}>{tip}</Text> : null

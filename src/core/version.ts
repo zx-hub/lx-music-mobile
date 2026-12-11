@@ -2,10 +2,9 @@ import { compareVer } from '@/utils'
 import { downloadNewVersion, getVersionInfo, updateApp } from '@/utils/version'
 import versionActions from '@/store/version/action'
 import versionState, { type InitState } from '@/store/version/state'
-import { getIgnoreVersion, getIgnoreVersionFailTipTime, saveIgnoreVersion, saveIgnoreVersionFailTipTime } from '@/utils/data'
+import { getIgnoreVersion, saveIgnoreVersion } from '@/utils/data'
 import { showVersionModal } from '@/navigation'
 import { Navigation } from 'react-native-navigation'
-import { toast } from '@/utils/tools'
 
 export const showModal = () => {
   if (versionState.showModal) return
@@ -21,7 +20,9 @@ export const hideModal = (componentId: string) => {
 
 export const checkUpdate = async() => {
   versionActions.setVersionInfo({ status: 'checking', errorMessage: '' })
-  let versionInfo: InitState['versionInfo'] = { ...versionState.versionInfo }
+  // 以安装包实际版本（versionName）为准，避免开发包 / 旧构建里 package.json 与原生版本不一致
+  const currentVersion = process.versions.app || versionState.versionInfo.version
+  const versionInfo: InitState['versionInfo'] = { ...versionState.versionInfo, version: currentVersion }
   try {
     const { version, desc, history } = await getVersionInfo()
     versionInfo.newVersion = {
@@ -29,41 +30,24 @@ export const checkUpdate = async() => {
       desc,
       history,
     }
-  } catch (err) {
-    versionInfo.newVersion = {
-      version: '0.0.0',
-      desc: '',
-      history: [],
-    }
-  }
-  // const versionInfo = {
-  //   version: '1.9.0',
-  //   desc: '- 更新xxx\n- 修复xxx123的萨达修复xxx123的萨达修复xxx123的萨达修复xxx123的萨达修复xxx123的萨达',
-  //   history: [{ version: '1.8.0', desc: '- 更新xxx22\n- 修复xxx22' }, { version: '1.7.0', desc: '- 更新xxx22\n- 修复xxx22' }],
-  // }
-  if (versionInfo.newVersion.version == '0.0.0') {
-    versionInfo.isUnknown = true
-    versionInfo.status = 'error'
-  } else {
-    versionInfo.status = 'idle'
     versionInfo.isUnknown = false
-    versionInfo.isLatest = compareVer(versionInfo.version, versionInfo.newVersion.version) != -1
+    versionInfo.isLatest = compareVer(currentVersion, String(version)) != -1
+    versionInfo.status = 'idle'
+  } catch (err) {
+    // 拿不到版本清单时明确标记为未知，不再伪造 0.0.0 当作「最新版本」显示
+    versionInfo.newVersion = null
+    versionInfo.isUnknown = true
+    versionInfo.isLatest = false
+    versionInfo.status = 'idle'
   }
 
   versionActions.setVersionInfo(versionInfo)
 
-  if (!versionInfo.isLatest) {
-    if (versionInfo.isUnknown) {
-      const time = await getIgnoreVersionFailTipTime()
-      if (Date.now() - time < 7 * 86400000) return
-      saveIgnoreVersionFailTipTime(Date.now())
-      toast(global.i18n.t('version_tip_unknown'))
-    } else if (versionInfo.newVersion.version != await getIgnoreVersion()) {
+  if (!versionInfo.isLatest && !versionInfo.isUnknown && versionInfo.newVersion) {
+    if (versionInfo.newVersion.version != await getIgnoreVersion()) {
       showModal()
     }
   }
-  // console.log(compareVer(process.versions.app, versionInfo.version))
-  // console.log(process.versions.app, versionInfo.version)
 }
 
 const getErrorMessage = (error: unknown) => {
