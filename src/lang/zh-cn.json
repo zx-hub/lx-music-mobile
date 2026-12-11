@@ -122,6 +122,7 @@
   "list_edit_action_tip_add_failed": "添加失败",
   "list_edit_action_tip_add_success": "添加成功",
   "list_music_added": "已添加",
+    "list_music_removed": "已从「{name}」移除",
   "list_music_partly_added": "已添加 {count} 首，其余已存在",
   "list_edit_action_tip_exist": "该列表已经有这首歌啦",
   "list_edit_action_tip_move_failed": "移动失败",

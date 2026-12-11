@@ -13,8 +13,6 @@ import { playList } from '@/core/player/player'
 import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import { refreshDownloadList, buildDownloadMusicInfo } from '@/core/download/downloadList'
-import { addListMusics } from '@/core/list'
-import settingState from '@/store/setting/state'
 import ListMusicMultiAdd from '@/components/MusicMultiAddModal'
 import { useMyList } from '@/store/list/hook'
 import { buildListMembership, getMusicMemberKey } from '@/utils/listMembership'
@@ -62,7 +60,7 @@ const BatchButton = memo(({ label, onPress, danger = false, disabled = false }) 
   )
 })
 
-const DownloadRow = memo(({ item, batchMode, selected, groups, onPlay, onAddGroup, onRemoveRecord, onRemoveFile, onToggleSelect }) => {
+const DownloadRow = memo(({ item, batchMode, selected, groups, onPlay, onAddGroup, onToggleSelect }) => {
   const theme = useTheme()
   const sizeText = useMemo(() => {
     if (item.total > 0) return `${sizeFormate(item.downloaded || 0)} / ${sizeFormate(item.total)}`
@@ -126,14 +124,6 @@ const DownloadRow = memo(({ item, batchMode, selected, groups, onPlay, onAddGrou
           : (
             <View style={styles.rowActions}>
               {isCompleted ? <IconAction name="add_folder" onPress={() => { onAddGroup(item).catch(() => {}) }} /> : null}
-              {item.path
-                ? <IconAction
-                    name="remove"
-                    danger
-                    onPress={() => { onRemoveRecord(item).catch(() => {}) }}
-                    onLongPress={() => { onRemoveFile(item).catch(() => {}) }}
-                  />
-                : null}
             </View>
             )
       }
@@ -350,15 +340,7 @@ export default () => {
     })
   }
 
-  const handleBatchLike = async() => {
-    const musicInfos = selectedItems.map(toLocalMusicInfo).filter(Boolean)
-    if (!musicInfos.length) return
-    await addListMusics(LIST_IDS.LOVE, musicInfos, settingState.setting['list.addMusicLocationType'])
-    toast(`已添加 ${musicInfos.length} 首到「我喜欢」`)
-    setSelectedKeys([])
-  }
-
-  const handleBatchAddToList = () => {
+  const handleBatchFavorite = () => {
     const musicInfos = selectedItems.map(toLocalMusicInfo).filter(Boolean)
     if (!musicInfos.length) return
     listMusicMultiAddRef.current?.show({
@@ -366,35 +348,6 @@ export default () => {
       listId: '',
       isMove: false,
     })
-  }
-
-  const handleRemoveRecord = async(item) => {
-    if (item.taskId) {
-      if (!await confirmDialog({
-        title: '删除下载记录',
-        message: `确定删除 ${item.name} 的下载记录吗？\n长按删除按钮可直接删除文件。`,
-      })) return
-      await removeDownloadTask(item.taskId, false)
-    } else {
-      await handleRemoveFile(item)
-      return
-    }
-    await refresh(false)
-  }
-
-  const handleRemoveFile = async(item) => {
-    if (!item.path) return
-    if (!await confirmDialog({
-      title: '删除下载文件',
-      message: `确定删除 ${item.name} 吗？`,
-    })) return
-    if (item.taskId) {
-      await removeDownloadTask(item.taskId, true)
-    } else {
-      await removeMusicDownloadTarget(item.path)
-      global.app_event.downloadListUpdate()
-    }
-    await refresh(false)
   }
 
   const handleBatchRemove = async(removeFiles) => {
@@ -471,8 +424,6 @@ export default () => {
                     groups={membership.get(item.memberKey) || EMPTY_GROUPS}
                     onPlay={handlePlay}
                     onAddGroup={handleAddGroup}
-                    onRemoveRecord={handleRemoveRecord}
-                    onRemoveFile={handleRemoveFile}
                     onToggleSelect={handleToggleSelect}
                   />
                 )}
@@ -484,8 +435,7 @@ export default () => {
         batchMode
           ? (
             <View style={[styles.batchBar, { borderTopColor: theme['c-border-background'], backgroundColor: theme['c-content-background'] }]}>
-              <BatchButton label="加入我喜欢" onPress={() => { handleBatchLike().catch(() => {}) }} disabled={!selectedItems.length} />
-              <BatchButton label="加入列表" onPress={handleBatchAddToList} disabled={!selectedItems.length} />
+              <BatchButton label="添加收藏" onPress={handleBatchFavorite} disabled={!selectedItems.length} />
               <BatchButton label="删除记录" onPress={() => { handleBatchRemove(false).catch(() => {}) }} disabled={!selectedItems.length} />
               <BatchButton label="删除文件" danger onPress={() => { handleBatchRemove(true).catch(() => {}) }} disabled={!selectedItems.length} />
             </View>

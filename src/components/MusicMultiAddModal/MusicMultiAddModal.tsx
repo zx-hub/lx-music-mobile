@@ -4,7 +4,7 @@ import { toast } from '@/utils/tools'
 import Title from './Title'
 import List from './List'
 import { useI18n } from '@/lang'
-import { addListMusics, moveListMusics } from '@/core/list'
+import { addListMusics, moveListMusics, removeListMusics } from '@/core/list'
 import { getListMusics } from '@/utils/listManage'
 import { getMusicMemberKey } from '@/utils/listMembership'
 import settingState from '@/store/setting/state'
@@ -35,6 +35,8 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
   const t = useI18n()
   const dialogRef = useRef<DialogType>(null)
   const [selectInfo, setSelectInfo] = useState<SelectInfo>(initSelectInfo)
+  // 增删之后让列表重新判断一次「已添加」，否则取消添加后按钮还是灰的
+  const [refreshToken, setRefreshToken] = useState(0)
 
   useImperativeHandle(ref, () => ({
     show(selectInfo) {
@@ -66,15 +68,30 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
       })
       return
     }
-    // 已经在分组里的歌不再重复添加，并给出提示
+    // 已经在分组里：再点一次就是取消添加；不在的才加进去
     void getListMusics(listInfo.id).then(existing => {
       const existingIds = new Set(existing.map(music => music.id))
       const existingKeys = new Set(existing.map(music => getMusicMemberKey(music)))
+      const selectedIds = new Set(selectInfo.selectedList.map(music => music.id))
+      const selectedKeys = new Set(selectInfo.selectedList.map(music => getMusicMemberKey(music)))
+      // 这个分组里与本次选中项对应的已有歌曲（取消添加时就删这些）
+      const matched = existing.filter(music => selectedIds.has(music.id) || selectedKeys.has(getMusicMemberKey(music)))
       const freshList = selectInfo.selectedList.filter(music => {
         return !existingIds.has(music.id) && !existingKeys.has(getMusicMemberKey(music))
       })
       if (!freshList.length) {
-        toast(t('list_edit_action_tip_exist'))
+        // 全部都已添加 → 取消添加（从该分组里移除）
+        if (!matched.length) {
+          toast(t('list_edit_action_tip_exist'))
+          return
+        }
+        void removeListMusics(listInfo.id, matched.map(music => music.id)).then(() => {
+          setRefreshToken(token => token + 1)
+          onAdded?.()
+          toast(t('list_music_removed', { name: listInfo.name }))
+        }).catch(() => {
+          toast(t('list_edit_action_tip_add_failed'))
+        })
         return
       }
       dialogRef.current?.setVisible(false)
@@ -100,7 +117,7 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
         selectInfo.selectedList.length
           ? (<>
               <Title selectedList={selectInfo.selectedList} isMove={selectInfo.isMove} />
-              <List listId={selectInfo.listId} hideListIds={hideListIds} selectedList={selectInfo.selectedList} onPress={handleSelect} />
+              <List listId={selectInfo.listId} hideListIds={hideListIds} refreshToken={refreshToken} selectedList={selectInfo.selectedList} onPress={handleSelect} />
             </>)
           : null
       }

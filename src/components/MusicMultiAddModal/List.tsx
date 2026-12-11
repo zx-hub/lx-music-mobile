@@ -49,9 +49,11 @@ const EditListItem = ({ itemWidth }: {
   )
 }
 
-export default ({ listId, hideListIds, selectedList = [], onPress }: {
+export default ({ listId, hideListIds, refreshToken = 0, selectedList = [], onPress }: {
   listId: string
   hideListIds?: string[]
+  // 增删后由外部递增，触发一次「已添加」重算
+  refreshToken?: number
   selectedList?: LX.Music.MusicInfo[]
   onPress: (listInfo: LX.List.MyListInfo) => void
 }) => {
@@ -81,7 +83,7 @@ export default ({ listId, hideListIds, selectedList = [], onPress }: {
     })
     return () => { cancelled = true }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listIdStr, selectedKeysStr])
+  }, [listIdStr, selectedKeysStr, refreshToken])
 
   return (
     <ScrollView style={{ flexGrow: 0 }}>

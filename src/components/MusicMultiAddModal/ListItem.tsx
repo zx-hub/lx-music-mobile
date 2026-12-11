@@ -24,9 +24,8 @@ export default ({ listInfo, onPress, width, added }: {
       <Button
         style={{
           ...styles.button,
-          backgroundColor: theme['c-button-background'],
+          backgroundColor: added ? theme['c-primary-light-800-alpha-500'] : theme['c-button-background'],
           borderColor: theme['c-primary-light-200-alpha-700'],
-          opacity: added ? 0.5 : 1,
         }}
         onPress={handlePress}
       >
