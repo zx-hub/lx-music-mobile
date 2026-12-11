@@ -98,10 +98,10 @@ test('镜像排序：退避中的排到最后，连续失败多的靠后', () =>
   const stats = {
     direct: { success: 0, fail: 5, consecutiveFail: 5, latency: 0, backoffUntil: 5000 },
     ghproxy: { success: 2, fail: 0, consecutiveFail: 0, latency: 900, backoffUntil: 0 },
-    llkk: { success: 1, fail: 0, consecutiveFail: 0, latency: 200, backoffUntil: 0 },
+    ghfast: { success: 1, fail: 0, consecutiveFail: 0, latency: 200, backoffUntil: 0 },
   }
   const ranked = rankMirrors(DEFAULT_MIRRORS, stats, 1000)
-  assert.equal(ranked[0].id, 'llkk', '延迟低的优先')
+  assert.equal(ranked[0].id, 'ghfast', '延迟低的优先')
   assert.equal(ranked[1].id, 'ghproxy')
   assert.equal(ranked[ranked.length - 1].id, 'direct', '退避中的必须排最后')
 })
@@ -141,7 +141,17 @@ test('镜像池：没有自定义时就是默认池，有自定义时排在最�
   assert.equal(pool.length, DEFAULT_MIRRORS.length + 1)
   // 自定义镜像必须优先命中，否则单次只试 3 个镜像时用户填的通道永远轮不到
   assert.equal(pool[0].id, 'custom_1')
-  assert.equal(pool[1].id, 'direct')
+  assert.equal(pool[1].id, DEFAULT_MIRRORS[0].id)
+})
+
+test('镜像池：已经下线的加速站不应再占尝试额度', () => {
+  const { DEFAULT_MIRRORS, MAX_MIRROR_TRY } = mirrors()
+  const ids = DEFAULT_MIRRORS.map(m => m.id)
+  for (const dead of ['llkk', 'moeyy', 'ghproxycn', 'api9', 'ghpci']) {
+    assert.ok(!ids.includes(dead), `${dead} 已失效，不该留在池子里`)
+  }
+  // 单次安装只试 MAX_MIRROR_TRY 个，池子里可用站必须够
+  assert.ok(DEFAULT_MIRRORS.length >= MAX_MIRROR_TRY)
 })
 
 test('远端清单清洗：丢掉缺 key/path 的脏条目，补默认值', () => {
@@ -187,10 +197,12 @@ test('默认预选：跳过 hidden，取 priority 最小', () => {
   assert.equal(hidden.map(i => i.key).join('|'), 'x')
 })
 
-test('内置清单：19 个音源，key 唯一，path 与 key 对应', () => {
+test('内置清单：17 个音源，key 唯一，path 与 key 对应', () => {
   const { BUILTIN_MANIFEST } = manifest()
-  assert.equal(BUILTIN_MANIFEST.length, 19)
-  assert.equal(new Set(BUILTIN_MANIFEST.map(i => i.key)).size, 19)
+  assert.equal(BUILTIN_MANIFEST.length, 17)
+  assert.equal(new Set(BUILTIN_MANIFEST.map(i => i.key)).size, 17)
+  // ikun / sixyin 在 pdone 仓库已经删了，留着只会 404
+  assert.ok(!BUILTIN_MANIFEST.some(i => ['ikun', 'sixyin'].includes(i.key)))
   for (const item of BUILTIN_MANIFEST) {
     assert.equal(item.path, `${item.key}/latest.js`)
     assert.equal(item.repo, 'pdone/lx-music-source')
@@ -204,6 +216,8 @@ test('脚本校验：合法脚本通过，HTML / 空 / 无 lx 全拒', () => {
   assert.equal(validateScript(''), false)
   assert.equal(validateScript(null), false)
   assert.equal(validateScript('/*\n * @name x\n */\nconsole.log(1)'), false)
+  // GitHub 对不存在的文件返回 14 字节的纯文本 404 页面，不能当脚本存进库
+  assert.equal(validateScript('404: Not Found'), false)
 })
 
 test('脚本校验：方括号取 lx 的混淆脚本也要通过', () => {
@@ -211,6 +225,15 @@ test('脚本校验：方括号取 lx 的混淆脚本也要通过', () => {
   assert.equal(validateScript('/*\n * @name fish\n */\nvar a = globalThis["lx"]'), true)
   assert.equal(validateScript("/*\n * @name fish\n */\nvar a = globalThis['lx'].EVENT_NAMES"), true)
   assert.equal(validateScript('/*\n * @name fish\n */\nvar a = lx.EVENT_NAMES'), false)
+})
+
+test('脚本校验：把 lx 写成 \\x6c\\x78 的混淆脚本（野花/野草）也要通过', () => {
+  const { validateScript, unescapeLxRef } = installer()
+  const flower = `/**\n * @name 野花\n * @version 1\n */\n(function(p,O){let {EVENT_NAMES:O,request:w}=globalThis['\\x6c\\x78'],z=1;})(1,2)`
+  assert.equal(validateScript(flower), true)
+  const grass = `/**\n * @name 野草\n */\nvar a=globalThis["\\u006c\\u0078"]`
+  assert.equal(validateScript(grass), true)
+  assert.ok(unescapeLxRef(flower).includes("globalThis['lx']"))
 })
 
 test('脚本头解析：版本号与名称', () => {

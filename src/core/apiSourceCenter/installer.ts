@@ -6,12 +6,18 @@ import { type ApiSourceManifestItem, type ApiSourceMeta, type FetchedScript, typ
 
 export const SCRIPT_HEAD_RXP = /^\/\*[\S\s]+?\*\//
 /**
- * 混淆脚本取 lx 的方式不止一种：`globalThis.lx`、`globalThis['lx']`、`globalThis["lx"]`。
- * 只认点号会把 fish_music 这类正常脚本判成非法，进而误判所有镜像都失败
+ * 混淆脚本取 lx 的方式不止一种：`globalThis.lx`、`globalThis['lx']`，以及把字符转义掉的
+ * `globalThis['\x6c\x78']`（野花、野草这两个源就是这么写的）。
+ * 只认点号会把它们判成非法，进而误判所有镜像都失败。
  */
 export const LX_REF_RXP = /(?:globalThis|window|self|global)\s*(?:\.\s*lx\b|\[\s*['"]lx['"]\s*\])/
+/** 把 '\x6c\x78' / '\u006c\u0078' 这类转义还原成 lx，再交给上面那条正则 */
+export const unescapeLxRef = (text: string) => text
+  .replace(/\\x6[cC]\\x78/g, 'lx')
+  .replace(/\\u006[cC]\\u0078/g, 'lx')
 /** 与在线导入上限保持一致（ScriptImportOnline 里是 9_000_000） */
 export const MAX_SCRIPT_SIZE = 9_000_000
+const HTML_RXP = /<html|<!doctype/i
 
 /**
  * 校验拿到的确实是 LX 自定义源脚本。
@@ -21,7 +27,9 @@ export const validateScript = (text?: string | null): boolean => {
   if (typeof text != 'string' || text.length == 0) return false
   if (text.length > MAX_SCRIPT_SIZE) return false
   if (!SCRIPT_HEAD_RXP.test(text)) return false
-  return LX_REF_RXP.test(text)
+  // GitHub 对不存在的文件也返回 200 页面（纯文本 "404: Not Found"），HTML 错误页同理
+  if (HTML_RXP.test(text)) return false
+  return LX_REF_RXP.test(text) || LX_REF_RXP.test(unescapeLxRef(text))
 }
 
 const pickHeadField = (text: string, field: string) => {
@@ -43,6 +51,8 @@ export interface InstallerDeps {
   now?: () => number
   /** 每次尝试一个镜像前回调，用于 UI 显示「下载中（镜像 1/3）」 */
   onMirrorTry?: (mirror: MirrorEntry, index: number) => void
+  /** 每次失败回调，用于把「404 / 超时 / 脚本不合法」透给 UI，而不是只报一句初始化失败 */
+  onError?: (err: Error, mirror: MirrorEntry) => void
 }
 
 /**
@@ -70,11 +80,12 @@ export const fetchScript = async(
     const startedAt = now()
     try {
       const text = await deps.fetchText(buildRawUrl(mirror, item.repo, item.path))
-      if (!validateScript(text)) throw new Error('invalid script')
+      if (!validateScript(text)) throw new Error(/^\s*404/.test(text) ? 'source removed' : 'invalid script')
       stats = markResult(stats, mirror.id, true, now() - startedAt, now())
       result = { text, mirrorId: mirror.id }
       break
-    } catch {
+    } catch (err: any) {
+      deps.onError?.(err instanceof Error ? err : new Error(String(err)), mirror)
       stats = markResult(stats, mirror.id, false, 0, now())
     }
   }

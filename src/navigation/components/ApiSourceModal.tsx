@@ -106,14 +106,19 @@ export default ({ componentId }: { componentId: string }) => {
     setInstalling(true)
     setError('')
     setMirrorName('')
+    let lastError = ''
     try {
       const meta = await installManifestSource(selected, {
         onMirrorTry: (mirror, index) => {
           setMirrorName(`${mirror.name} (${index}/3)`)
         },
+        onError: (err) => {
+          lastError = err.message
+        },
       })
       if (!meta) {
-        setError(t('api_source_init_failed'))
+        // 只报「初始化失败」用户没法分辨是源下架了还是网络问题，把最后一次真实原因带上
+        setError(lastError ? `${t('api_source_init_failed')} (${lastError})` : t('api_source_init_failed'))
         return
       }
       updateSetting({ 'common.apiSourceDefaultKey': selected })

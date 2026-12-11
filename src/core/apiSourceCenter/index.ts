@@ -28,14 +28,15 @@ export { BUILTIN_MANIFEST, getDefaultKey, splitVisible } from './manifest'
 let cachedManifest: ApiSourceManifestItem[] | null = null
 
 const fetchText = async(url: string): Promise<string> => {
-  const resp = await httpFetch(url, { method: 'get', timeout: 8000 }).promise
-  if (resp.statusCode < 200 || resp.statusCode >= 300) throw new Error(`http ${resp.statusCode}`)
+  // 音源脚本最大的有 600KB+，车机 4G 下 8s 根本拉不完，超时后只会被判成「镜像不可用」
+  const resp = await httpFetch(url, { method: 'get', timeout: 20000 }).promise
+  if (resp.statusCode < 200 || resp.statusCode >= 300) throw new Error(`HTTP ${resp.statusCode}`)
   // fetchData 会把 JSON 响应体自动 parse 成对象（拉远端清单时会命中），这里统一转回字符串
   return typeof resp.body == 'string' ? resp.body : JSON.stringify(resp.body)
 }
 
 let statsCache: MirrorStats = {}
-const createDeps = (onMirrorTry?: InstallerDeps['onMirrorTry']): InstallerDeps => ({
+const createDeps = (onMirrorTry?: InstallerDeps['onMirrorTry'], onError?: InstallerDeps['onError']): InstallerDeps => ({
   fetchText,
   getStats: () => statsCache,
   saveStats: (stats) => {
@@ -51,6 +52,7 @@ const createDeps = (onMirrorTry?: InstallerDeps['onMirrorTry']): InstallerDeps =
     await saveApiSourceMeta(meta)
   },
   onMirrorTry,
+  onError,
 })
 
 /** 当前镜像池：默认池 + 设置里的自定义前缀 */
@@ -76,6 +78,8 @@ export const getApiSourceManifest = async(forceRemote = false): Promise<ApiSourc
 
 export interface InstallActionOptions {
   onMirrorTry?: (mirror: MirrorEntry, index: number) => void
+  /** 每次镜像失败都会回调，UI 可用它显示真实原因（404 / 超时 / 脚本不合法） */
+  onError?: (err: Error) => void
 }
 
 /** 安装清单里的某个音源并切换过去；失败返回 null（不抛） */
@@ -87,7 +91,10 @@ export const installManifestSource = async(
   const item = findManifestItem(list, key)
   if (!item) return null
   statsCache = await getApiSourceMirrorStats()
-  const result = await installFromManifest(item, getMirrorPool(), createDeps(options.onMirrorTry))
+  const errorHandler = options.onError
+    ? (err: Error) => { options.onError!(err) }
+    : undefined
+  const result = await installFromManifest(item, getMirrorPool(), createDeps(options.onMirrorTry, errorHandler))
   if (!result) return null
   setApiSource(result.info.id)
   return result.meta

@@ -2,15 +2,17 @@
 // 这里只做纯计算，不发起网络请求（网络在 installer.ts），方便单测
 import { type MirrorEntry, type MirrorStat, type MirrorStats } from './types'
 
-/** 默认镜像池。prefix 直接拼在 'raw.githubusercontent.com/...' 前面 */
+/**
+ * 默认镜像池。prefix 直接拼在 'raw.githubusercontent.com/...' 前面。
+ * 2026-12 实测：llkk / moeyy / ghproxy.cn / gh.api.99988866.xyz / ghp.ci 五个站已全部失效
+ * （DNS 解析失败、TLS 握不上或直连超时），留在池子里只会白白吃掉 3 次尝试额度，
+ * 所以只保留实测可用的加速站，并把响应最快的放前面——直连 raw 对 100KB 以上的脚本经常半途重置。
+ */
 export const DEFAULT_MIRRORS: MirrorEntry[] = [
+  { id: 'ghproxycom', name: 'gh-proxy.com', prefix: 'https://gh-proxy.com/' },
+  { id: 'ghproxy', name: 'gh-proxy.org', prefix: 'https://gh-proxy.org/' },
+  { id: 'ghfast', name: 'ghfast.top', prefix: 'https://ghfast.top/' },
   { id: 'direct', name: 'GitHub 直连', prefix: 'https://' },
-  { id: 'ghproxy', name: 'gh-proxy', prefix: 'https://gh-proxy.org/' },
-  { id: 'llkk', name: 'llkk', prefix: 'https://gh.llkk.cc/' },
-  { id: 'moeyy', name: 'moeyy', prefix: 'https://github.moeyy.xyz/' },
-  { id: 'ghproxycn', name: 'ghproxy.cn', prefix: 'https://ghproxy.cn/' },
-  { id: 'api9', name: 'gh.api.99988866', prefix: 'https://gh.api.99988866.xyz/' },
-  { id: 'ghpci', name: 'ghp.ci', prefix: 'https://ghp.ci/' },
   { id: 'ghproxynet', name: 'ghproxy.net', prefix: 'https://ghproxy.net/' },
 ]
 

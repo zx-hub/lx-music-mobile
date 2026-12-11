@@ -4,7 +4,7 @@ import { type ApiSourceManifestItem } from './types'
 
 export const DEFAULT_REPO = 'pdone/lx-music-source'
 
-/** 内置清单：README 里维护的 19 个音源，priority 即展示顺序 */
+/** 内置清单：pdone/lx-music-source 现有的 17 个音源，priority 即展示顺序 */
 export const BUILTIN_MANIFEST: ApiSourceManifestItem[] = [
   { key: 'changqing', name: '长青SVIP音源', repo: DEFAULT_REPO, path: 'changqing/latest.js', priority: 10, tags: ['SVIP'] },
   { key: 'feichangdao', name: '非常刀', repo: DEFAULT_REPO, path: 'feichangdao/latest.js', priority: 20 },
@@ -15,12 +15,10 @@ export const BUILTIN_MANIFEST: ApiSourceManifestItem[] = [
   { key: 'huanyin', name: '幻音', repo: DEFAULT_REPO, path: 'huanyin/latest.js', priority: 70 },
   { key: 'huibq', name: 'Huibq', repo: DEFAULT_REPO, path: 'huibq/latest.js', priority: 80 },
   { key: 'hyw', name: 'HYWmusic', repo: DEFAULT_REPO, path: 'hyw/latest.js', priority: 90, tags: ['公益'] },
-  { key: 'ikun', name: 'ikun', repo: DEFAULT_REPO, path: 'ikun/latest.js', priority: 100, hidden: true },
   { key: 'jiexiang', name: 'JieXiang', repo: DEFAULT_REPO, path: 'jiexiang/latest.js', priority: 110 },
   { key: 'juhe', name: 'JuheApi', repo: DEFAULT_REPO, path: 'juhe/latest.js', priority: 120, tags: ['聚合'] },
   { key: 'qdy', name: 'QDY', repo: DEFAULT_REPO, path: 'qdy/latest.js', priority: 130 },
   { key: 'qingliang', name: '轻量音源', repo: DEFAULT_REPO, path: 'qingliang/latest.js', priority: 140, tags: ['聚合', '多平台并行'] },
-  { key: 'sixyin', name: 'SixYin', repo: DEFAULT_REPO, path: 'sixyin/latest.js', priority: 150, hidden: true },
   { key: 'suyin', name: '溯音', repo: DEFAULT_REPO, path: 'suyin/latest.js', priority: 160 },
   { key: 'xinghai', name: '星海音乐源', repo: DEFAULT_REPO, path: 'xinghai/latest.js', priority: 170 },
   { key: 'xinglan', name: '星澜聚合音源', repo: DEFAULT_REPO, path: 'xinglan/latest.js', priority: 180, tags: ['聚合'] },
