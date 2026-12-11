@@ -41,13 +41,29 @@ const isValidItem = (item: unknown): item is ApiSourceManifestItem => {
     !/[\\?#]/.test(obj.path)
 }
 
-/** 校验远端清单：只接受形如 [{key,name,path,priority}] 的数组，脏数据整条丢弃 */
-export const sanitizeRemoteManifest = (raw: unknown): ApiSourceManifestItem[] => {
-  if (!Array.isArray(raw)) return []
-  const list: ApiSourceManifestItem[] = []
-  for (const item of raw) {
+/** 远端清单结构：sources 增量/覆盖，removed 用来下架（含内置里写死的条目） */
+export interface RemoteManifest {
+  sources: ApiSourceManifestItem[]
+  removed: string[]
+}
+
+/** 校验远端清单：只接受 [{key,name,path,priority}] 的数组，脏数据整条丢弃 */
+export const sanitizeRemoteManifest = (raw: unknown): RemoteManifest => {
+  // 兼容两种形态：老的纯数组，和带 removed 的 { sources, removed }
+  const isObj = !!raw && typeof raw === 'object' && !Array.isArray(raw)
+  const listNode = Array.isArray(raw) ? raw : (isObj ? (raw as Record<string, unknown>).sources : null)
+  const removedNode = isObj ? (raw as Record<string, unknown>).removed : null
+  const removed: string[] = []
+  if (Array.isArray(removedNode)) {
+    for (const key of removedNode) {
+      if (typeof key == 'string' && key.length) removed.push(key)
+    }
+  }
+  if (!Array.isArray(listNode)) return { sources: [], removed }
+  const sources: ApiSourceManifestItem[] = []
+  for (const item of listNode) {
     if (!isValidItem(item)) continue
-    list.push({
+    sources.push({
       key: item.key,
       name: typeof item.name === 'string' && item.name ? item.name : item.key,
       repo: typeof item.repo === 'string' && item.repo.includes('/') ? item.repo : DEFAULT_REPO,
@@ -57,21 +73,28 @@ export const sanitizeRemoteManifest = (raw: unknown): ApiSourceManifestItem[] =>
       hidden: item.hidden === true,
     })
   }
-  return list
+  return { sources, removed }
 }
 
 /**
  * 合并清单：远端同 key 覆盖内置（允许远端改 url / 下架 hidden），
- * 远端新增的追加在后面，内置独有的一律保留 —— 远端挂了也不能少源
+ * 远端新增的追加在后面，内置独有的一律保留 —— 远端挂了也不能少源。
+ * removed 里的 key 一律剔除（内置写死的源也能被远端下架，不用发版）
  */
 export const mergeManifest = (
   builtin: ApiSourceManifestItem[],
   remote: ApiSourceManifestItem[],
+  removed: string[] = [],
 ): ApiSourceManifestItem[] => {
+  const removedSet = new Set(removed)
   const remoteMap = new Map(remote.map(item => [item.key, item]))
   const merged: ApiSourceManifestItem[] = []
   const used = new Set<string>()
   for (const item of builtin) {
+    if (removedSet.has(item.key)) {
+      used.add(item.key)
+      continue
+    }
     const override = remoteMap.get(item.key)
     if (override) {
       merged.push({ ...item, ...override })
@@ -81,7 +104,7 @@ export const mergeManifest = (
     }
   }
   for (const item of remote) {
-    if (used.has(item.key)) continue
+    if (used.has(item.key) || removedSet.has(item.key)) continue
     merged.push(item)
   }
   return sortManifest(merged)

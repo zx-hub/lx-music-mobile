@@ -1,7 +1,7 @@
 // 安装器：拉脚本 → 校验 → 导入 → 写元信息，全程带镜像轮换与结果记账
 // 网络与存储都通过 deps 注入，模块本身不做 IO，便于单测
 import { buildRawUrl, MAX_MIRROR_TRY, markResult, rankMirrors, isInBackoff } from './mirrors'
-import { REMOTE_MANIFEST_PATH, REMOTE_MANIFEST_REPO, sanitizeRemoteManifest } from './manifest'
+import { REMOTE_MANIFEST_PATH, REMOTE_MANIFEST_REPO, sanitizeRemoteManifest, type RemoteManifest } from './manifest'
 import { type ApiSourceManifestItem, type ApiSourceMeta, type FetchedScript, type MirrorEntry, type MirrorStats } from './types'
 
 export const SCRIPT_HEAD_RXP = /^\/\*[\S\s]+?\*\//
@@ -93,11 +93,11 @@ export const fetchScript = async(
   return result
 }
 
-/** 拉远端清单，失败返回空数组（调用方退回内置清单） */
+/** 拉远端清单，失败返回空（调用方退回内置清单） */
 export const fetchRemoteManifest = async(
   mirrors: MirrorEntry[],
   deps: InstallerDeps,
-): Promise<ApiSourceManifestItem[]> => {
+): Promise<RemoteManifest> => {
   const now = deps.now ?? Date.now
   let stats = deps.getStats()
   const ranked = rankMirrors(mirrors, stats, now())
@@ -120,7 +120,7 @@ export const fetchRemoteManifest = async(
     }
   }
   await deps.saveStats(stats)
-  return []
+  return { sources: [], removed: [] }
 }
 
 export interface InstallResult {

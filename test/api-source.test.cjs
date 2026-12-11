@@ -38,7 +38,8 @@ function loadModule(entry, mocks = {}) {
       module: { exports: moduleExports },
       require: requireFrom(file),
       console: { log() {}, warn() {}, error() {} },
-      setTimeout, clearTimeout,
+      setTimeout,
+      clearTimeout,
     }, { filename: file })
     return moduleExports
   }
@@ -156,7 +157,7 @@ test('镜像池：已经下线的加速站不应再占尝试额度', () => {
 
 test('远端清单清洗：丢掉缺 key/path 的脏条目，补默认值', () => {
   const { sanitizeRemoteManifest } = manifest()
-  const list = sanitizeRemoteManifest([
+  const { sources: list, removed } = sanitizeRemoteManifest([
     { key: 'ok', path: 'ok/latest.js' },
     { key: '', path: 'x.js' },
     { key: 'bad', path: '' },
@@ -167,6 +168,34 @@ test('远端清单清洗：丢掉缺 key/path 的脏条目，补默认值', () =
   assert.equal(list[0].name, 'ok', '缺 name 时退回 key')
   assert.equal(list[0].repo, 'pdone/lx-music-source')
   assert.equal(list[1].priority, 999, '非法 priority 兜底')
+  assert.equal(removed.length, 0, '老格式纯数组不带 removed')
+})
+
+test('远端清单清洗：{sources, removed} 形态能解析，removed 只收非空字符串', () => {
+  const { sanitizeRemoteManifest } = manifest()
+  const { sources, removed } = sanitizeRemoteManifest({
+    sources: [{ key: 'a', path: 'a/latest.js' }],
+    removed: ['ikun', '', 3, 'sixyin'],
+  })
+  assert.equal(sources.length, 1)
+  assert.equal(removed.join('|'), 'ikun|sixyin')
+  // 脏数据整体丢弃，不能抛异常
+  assert.deepEqual(JSON.parse(JSON.stringify(sanitizeRemoteManifest(null))), { sources: [], removed: [] })
+  assert.equal(sanitizeRemoteManifest({ removed: 'x' }).removed.length, 0)
+})
+
+test('清单合并：removed 里的 key 会被剔除（内置写死的源也能被远端下架）', () => {
+  const { mergeManifest } = manifest()
+  const builtin = [
+    { key: 'a', name: 'A', repo: 'r/r', path: 'a/latest.js', priority: 10 },
+    { key: 'ikun', name: 'ikun', repo: 'r/r', path: 'ikun/latest.js', priority: 20 },
+  ]
+  const remote = [
+    { key: 'b', name: 'B', repo: 'r/r', path: 'b/latest.js', priority: 30 },
+    { key: 'sixyin', name: 'SixYin', repo: 'r/r', path: 'sixyin/latest.js', priority: 40 },
+  ]
+  const merged = mergeManifest(builtin, remote, ['ikun', 'sixyin', 'nonexistent'])
+  assert.equal(merged.map(i => i.key).join('|'), 'a|b')
 })
 
 test('清单合并：远端覆盖同 key、内置独有保留、远端新增追加、按 priority 排序', () => {
@@ -183,6 +212,15 @@ test('清单合并：远端覆盖同 key、内置独有保留、远端新增追�
   assert.equal(merged.map(i => i.key).join('|'), 'a|b|c')
   assert.equal(merged[0].name, 'A2')
   assert.equal(merged[0].path, 'a2/latest.js')
+})
+
+test('仓库里的远端清单：sources 17 条且不含下架源，removed 里点名了 ikun/sixyin', () => {
+  const { sanitizeRemoteManifest } = manifest()
+  const raw = JSON.parse(fs.readFileSync(path.join(root, 'assets/api-source-manifest.json'), 'utf8'))
+  const { sources, removed } = sanitizeRemoteManifest(raw)
+  assert.equal(sources.length, 17)
+  assert.ok(!sources.some(i => ['ikun', 'sixyin'].includes(i.key)))
+  assert.ok(removed.includes('ikun') && removed.includes('sixyin'))
 })
 
 test('默认预选：跳过 hidden，取 priority 最小', () => {
@@ -229,9 +267,9 @@ test('脚本校验：方括号取 lx 的混淆脚本也要通过', () => {
 
 test('脚本校验：把 lx 写成 \\x6c\\x78 的混淆脚本（野花/野草）也要通过', () => {
   const { validateScript, unescapeLxRef } = installer()
-  const flower = `/**\n * @name 野花\n * @version 1\n */\n(function(p,O){let {EVENT_NAMES:O,request:w}=globalThis['\\x6c\\x78'],z=1;})(1,2)`
+  const flower = '/**\n * @name 野花\n * @version 1\n */\n(function(p,O){let {EVENT_NAMES:O,request:w}=globalThis[\'\\x6c\\x78\'],z=1;})(1,2)'
   assert.equal(validateScript(flower), true)
-  const grass = `/**\n * @name 野草\n */\nvar a=globalThis["\\u006c\\u0078"]`
+  const grass = '/**\n * @name 野草\n */\nvar a=globalThis["\\u006c\\u0078"]'
   assert.equal(validateScript(grass), true)
   assert.ok(unescapeLxRef(flower).includes("globalThis['lx']"))
 })

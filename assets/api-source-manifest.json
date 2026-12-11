@@ -1,4 +1,6 @@
-[
+{
+  "removed": ["ikun", "sixyin"],
+  "sources": [
   { "key": "changqing", "name": "长青SVIP音源", "repo": "pdone/lx-music-source", "path": "changqing/latest.js", "priority": 10, "tags": ["SVIP"] },
   { "key": "feichangdao", "name": "非常刀", "repo": "pdone/lx-music-source", "path": "feichangdao/latest.js", "priority": 20 },
   { "key": "fish", "name": "fish_music", "repo": "pdone/lx-music-source", "path": "fish/latest.js", "priority": 30 },
@@ -16,4 +18,5 @@
   { "key": "xinghai", "name": "星海音乐源", "repo": "pdone/lx-music-source", "path": "xinghai/latest.js", "priority": 170 },
   { "key": "xinglan", "name": "星澜聚合音源", "repo": "pdone/lx-music-source", "path": "xinglan/latest.js", "priority": 180, "tags": ["聚合"] },
   { "key": "yuningxi", "name": "玉宁熙Pro", "repo": "pdone/lx-music-source", "path": "yuningxi/latest.js", "priority": 190, "hidden": true }
-]
+  ]
+}

@@ -16,7 +16,7 @@ import { setApiSource } from '@/core/apiSource'
 import settingState from '@/store/setting/state'
 import { showApiSourceModal } from '@/navigation/utils'
 
-import { BUILTIN_MANIFEST, mergeManifest, findManifestItem } from './manifest'
+import { BUILTIN_MANIFEST, mergeManifest, findManifestItem, type RemoteManifest } from './manifest'
 import { buildMirrorPool } from './mirrors'
 import { fetchRemoteManifest, installFromManifest, type InstallerDeps } from './installer'
 import { type ApiSourceManifestItem, type ApiSourceMeta, type MirrorEntry, type MirrorStats } from './types'
@@ -64,13 +64,13 @@ export const getMirrorPool = (): MirrorEntry[] => {
 export const getApiSourceManifest = async(forceRemote = false): Promise<ApiSourceManifestItem[]> => {
   if (cachedManifest && !forceRemote) return cachedManifest
   statsCache = await getApiSourceMirrorStats()
-  let remote: ApiSourceManifestItem[] = []
+  let remote: RemoteManifest = { sources: [], removed: [] }
   try {
     remote = await fetchRemoteManifest(getMirrorPool(), createDeps())
   } catch (err: any) {
     log.warn('api source manifest fetch failed: ' + (err?.message ?? err))
   }
-  const merged = mergeManifest(BUILTIN_MANIFEST, remote)
+  const merged = mergeManifest(BUILTIN_MANIFEST, remote.sources, remote.removed)
   // eslint-disable-next-line require-atomic-updates -- 并发调用只会得到同样的内置打底结果，后者覆盖无害
   cachedManifest = merged
   return merged
